@@ -6,4 +6,5 @@
 - 조사한 뒤에는 어디까지 실제대로 하고 어디부터 게임 설정으로 할지 사용자가 정한다. 에이전트가 정하지 않는다 (사용자 결정)
 - 조사는 원문을 열어 확인한 내용만 쓴다. 검색 요약만 본 것, 열지 못한 것은 그렇다고 적는다
 - 조사 결과는 `docs/research/`에 주제별 파일로 남긴다. 같은 주제를 다시 다루면 그 파일부터 읽는다
-  - `docs/research/film-theater-production.md` — 실제 영화·연극 제작 과정
+  - `docs/research/film-theater-production.md` — 실제 영화·연극 제작 과정, 부서장 역할과 지시 체계
+  - `docs/research/actor-role-preparation.md` — 배우의 배역 준비 방법 (AI 배우 맥락 설계의 근거)
