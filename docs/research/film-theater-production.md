@@ -88,6 +88,56 @@
 | 1~2일 | 드레스 리허설: 공연 조건으로 첫 런스루 |
 | 0일 | 파이널 드레스나 프리뷰, 그리고 개막. 무대감독에게 책임이 넘어감 |
 
+## 부서장 역할과 감독-부서장 지시 체계
+
+- 조사일: 2026-12-21. 게임에 넣는 것은 나중으로 미뤘고, 참고용으로만 남긴다 (사용자 결정)
+
+### 감독
+
+- 영화의 예술적·극적 측면을 통제하고, 대본을 시각화하며, 스태프와 배우가 그 비전을 이루도록 이끈다 (Wikipedia Film director)
+- 출연진 선정, 프로덕션 디자인 등 창작 전반에서 핵심 역할을 한다 (Wikipedia Film director)
+- 여러 창작자의 서로 다른 비전을 조정해, 모두가 같은 완성작을 향하게 한다 (Wikipedia Film director)
+- 방식은 감독마다 다르다. 줄거리만 주고 배우가 대사를 즉흥으로 하게 하는 감독도 있고, 모든 것을 정확히 지시대로 하게 하는 감독도 있다 (Wikipedia Film director)
+- 촬영장에서 보통 가장 높은 권한을 가진다 (Wikipedia Film crew)
+
+### 촬영감독 (DP, DoP)
+
+- 영상 기록을 책임지고, 카메라팀과 조명팀의 우두머리다. 카메라, 렌즈, 필터 선택 등 영상의 예술적·기술적 결정을 맡고, 색보정에도 참여한다 (Wikipedia Cinematographer)
+- 감독의 하위에 있으며, 감독의 비전에 맞게 장면을 담는 것이 임무다 (Wikipedia Cinematographer)
+- 관계는 경우마다 다르다. 감독이 완전한 재량을 주기도 하고, 카메라 위치와 렌즈까지 정해 주기도 한다. 보통은 감독이 장면에서 원하는 시각적 결과를 전하고, 방법은 촬영감독에게 맡긴다 (Wikipedia Cinematographer)
+- 조명 설계는 촬영감독이 하고, 실행은 개퍼(조명 책임자)와 키 그립(조명 보조 장비 책임자)에게 맡긴다 (Wikipedia Gaffer)
+
+### 프로덕션 디자이너·미술감독
+
+- 프로덕션 디자이너는 작품 전체의 시각적 미감을 책임진다. 감독, 촬영감독, 프로듀서와 직접 일한다 (Wikipedia Production designer)
+- 대본을 읽고 필요한 시각 요소(실내, 실외, 장소, 그래픽, 차량 등)를 분류한 뒤, 감독과 장면별 시각 디자인 방향을 정한다 (Wikipedia Production designer)
+- 미술감독은 미술부를 이끌며, 콘셉트 아티스트, 세트 디자이너, 의상 디자이너 등이 시각물을 만드는 과정을 관리한다 (Wikipedia Production designer)
+
+### 의상 디자이너
+
+- 인물의 의상을 만들고, 질감과 색으로 장면의 균형을 맞춘다. 감독, 무대·조명·음향 디자이너와 함께 일한다 (Wikipedia Costume designer)
+
+### 조감독 (AD)
+
+- 촬영 일정 대비 진행 추적, 콜시트 준비, 현장 질서 유지, 안전 관리 (Wikipedia Assistant director)
+- 1st AD는 감독에게 직접 보고하고 현장을 운영한다. 창작이 아닌 기술·관리 직무로 분류된다 (Wikipedia Assistant director)
+- 2nd AD는 콜시트를 만들고, 배우의 분장·의상 진행을 챙긴다 (Wikipedia Assistant director)
+
+### 스턴트 코디네이터·무술감독
+
+- 스턴트 코디네이터는 보통 경험 많은 스턴트 배우다. 스턴트 배우와 대역을 캐스팅하고, 감독과 긴밀히 협의해 스턴트를 진행한다. 촬영 전 충분한 리허설과 계획을 챙긴다 (Wikipedia Stunt coordinator)
+- 무대 격투(파이트 코레오그래피)는 출연자가 다치지 않으면서 싸움처럼 보이게 만드는 기술이다. 영화·TV의 격투 장면 안무까지 포함한다 (Wikipedia Fight choreography)
+- 펜싱 마스터들이 배우에게 무기 사용법을 가르친 역사가 있다 (Wikipedia Fight choreography)
+- 확인 못 함: 영화 현장에서 무술감독이 배우를 어떻게 가르치는지의 구체적 절차
+
+### 체계 요약 (위 출처에서 확인한 범위)
+
+- 감독 → 촬영감독 → 개퍼·키 그립 (카메라·조명)
+- 감독 ↔ 프로덕션 디자이너 → 미술감독 → 세트·의상 등 (시각)
+- 감독 ↔ 스턴트 코디네이터 → 스턴트 배우 (스턴트)
+- 감독 → 1st AD → 2nd AD (일정·현장 운영)
+- 감독은 원하는 결과를 전하고, 방법은 부서장에게 맡기는 경우가 많다. 얼마나 맡기는지는 감독마다 다르다
+
 ## 확인 못 한 것
 
 - 홀드 테이크(괜찮지만 완벽하진 않은 테이크), 프린트 테이크라는 판정 구분: 검색 요약에만 나왔고 원문(Vassar 문서)은 열지 않았다
@@ -119,3 +169,12 @@
 - PremiumBeat – Harnessing the Power of Rehearsal: https://www.premiumbeat.com/blog/harnessing-power-of-rehearsal-for-films-and-video/
 - LibreTexts – Rehearsal Description (Directing, Garcia): https://human.libretexts.org/Bookshelves/Theater_Film_and_Storytelling/Directing_(Garcia)/08%3A_The_Rehearsal_Process/8.04%3A_Rehearsal_Description
 - University of Windsor Drama – Production timeline: https://www.uwindsor.ca/drama/node/676
+- Wikipedia – Film director: https://en.wikipedia.org/wiki/Film_director
+- Wikipedia – Film crew: https://en.wikipedia.org/wiki/Film_crew
+- Wikipedia – Cinematographer: https://en.wikipedia.org/wiki/Cinematographer
+- Wikipedia – Gaffer: https://en.wikipedia.org/wiki/Gaffer_(filmmaking)
+- Wikipedia – Production designer: https://en.wikipedia.org/wiki/Production_designer
+- Wikipedia – Costume designer: https://en.wikipedia.org/wiki/Costume_designer
+- Wikipedia – Assistant director: https://en.wikipedia.org/wiki/Assistant_director
+- Wikipedia – Stunt coordinator: https://en.wikipedia.org/wiki/Stunt_coordinator
+- Wikipedia – Fight choreography: https://en.wikipedia.org/wiki/Fight_choreography
