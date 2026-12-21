@@ -8,3 +8,4 @@
 - 조사 결과는 `docs/research/`에 주제별 파일로 남긴다. 같은 주제를 다시 다루면 그 파일부터 읽는다
   - `docs/research/film-theater-production.md` — 실제 영화·연극 제작 과정, 부서장 역할과 지시 체계
   - `docs/research/actor-role-preparation.md` — 배우의 배역 준비 방법 (AI 배우 맥락 설계의 근거)
+  - `docs/research/actor-personas-public.md` — 실존 배우의 공개된 배역 이력 (배우 페르소나 시험용)
