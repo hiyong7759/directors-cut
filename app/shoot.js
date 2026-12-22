@@ -1,6 +1,6 @@
 // 촬영장. 감독이 액션을 외치고, 배우의 연기를 보다가 끊고, 한마디로 다시 찍게 하는 화면이다.
 // 이 화면으로 확인하려는 것: 감독의 말만으로 연기가 달라지고, 그 일이 재미있는가.
-import { SCENE, LINES, ACTORS, CASTING } from './story.js';
+import { SCENE, STORY, LINES, ACTORS, CASTING } from './story.js';
 import { perform, whyFailed } from './acting.js';
 
 const KEY = 'directors-cut-take';
@@ -84,10 +84,15 @@ const btn = (text, onclick, cls = '', more = {}) => el('button', { type: 'button
 // 쓰는 동안에는 화면을 다시 그리지 않아 커서가 튀지 않는다
 const pen = (id, value, oninput, more = {}) => el('textarea', { id, cls: 'pen', rows: 2, value, oninput: (e) => { oninput(e.target.value); save(); }, ...more });
 
+// 감독이 무엇을 말할지 정하는 바탕. 촬영 중에도 컷 하고 다시 펼쳐 볼 수 있다
+const drawStory = () => el('div', { cls: 'story' }, el('p', {}, STORY.plot),
+  el('dl', {}, ...Object.entries(STORY.secrets).map(([who, t]) => el('div', {}, el('dt', {}, `${who}의 비밀`), el('dd', {}, t)))),
+  el('p', {}, el('b', {}, '관객이 느껴야 하는 것 '), STORY.ending));
+
 // 촬영 전: 배우의 생각을 듣고 한마디를 해 준다. 이 말이 테이크 내내 배우에게 간다
 function drawBefore() {
-  if (s.mode !== 'idle') return [];
-  return [el('h2', {}, '배우에게 한마디씩 해 주세요'), ...Object.entries(CASTING).map(([who, names]) => {
+  if (s.mode !== 'idle') return [el('details', { cls: 'recall', open: opened.has('story'), ontoggle: (e) => { opened[e.target.open ? 'add' : 'delete']('story'); } }, el('summary', {}, '이야기 다시 보기'), drawStory())];
+  return [el('h2', {}, '어떤 이야기인가요'), drawStory(), el('h2', {}, '배우에게 한마디씩 해 주세요'), ...Object.entries(CASTING).map(([who, names]) => {
     const actor = actorOf(who);
     return el('article', { cls: 'actor' },
       el('h3', {}, `${who} `, names.length < 2 && el('span', {}, actor)),
