@@ -4,20 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>디렉터스 컷 촬영장</title>
-<meta name="claude:search" content="영화 감독이 되어 AI 배우를 지휘하는 촬영 게임 화면. 저녁 식탁 장면의 대본 11줄을 AI 배우 세 명이 한 줄씩 실제로 연기하고, 감독은 컷을 외치고 한마디를 해서 그 대사만 다시 찍는다. OK를 내면 배우의 속마음이 열린다. 흰 대본 종이와 빨간 손글씨 메모로 된 화면.">
+<meta name="claude:search" content="영화 감독이 되어 AI 배우를 지휘하는 촬영 게임. 떠오른 이야기를 한두 줄 적으면 AI 작가가 한 장면의 대본으로 늘려 주고, AI 배우들이 한 줄씩 실제로 연기한다. 감독은 컷을 외치고 한마디를 해서 그 대사만 다시 찍으며, OK를 내면 배우의 속마음이 열린다. 흰 대본 종이와 빨간 손글씨 메모로 된 화면.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="stick" id="stick" aria-hidden="true"></div>
-  <div class="head"><h1>디렉터스 컷</h1><dl id="slate"></dl></div>
+  <div class="head"><h1>디렉터스 컷</h1><nav id="steps" aria-label="제작 단계"></nav><dl id="slate"></dl></div>
 </header>
-<main>
-  <section id="before" aria-label="촬영 전 배우에게 한마디"></section>
-  <section class="paper" aria-label="촬영 중인 대본"><h2 id="title"></h2><div id="rows"></div></section>
-</main>
+<main id="stage"></main>
 <div id="bar"></div>
-<script type="module" src="shoot.js"></script>
+<script type="module" src="main.js"></script>
 </body>
 </html>
