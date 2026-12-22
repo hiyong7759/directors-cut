@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>디렉터스 컷 촬영 세트 시안</title>
+<meta name="claude:search" content="영화 감독 게임의 촬영 세트 시안. 식탁에 앉은 세 배우의 연기 한 번을 여러 카메라로 동시에 보면서 어느 순간에 어느 화면을 쓸지 고른다. 평면도에서 카메라와 조명을 끌어 옮기고, 추천 구도와 분위기를 고르고, 밝기와 색을 바꾼다. 검은 모니터 벽과 흰 평면도로 된 3D 화면.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <div class="stick" aria-hidden="true"></div>
+  <div class="head"><h1>디렉터스 컷</h1><p>저녁 식탁 · 촬영 세트 시안</p><div class="btns"><button id="undo" type="button">되돌리기</button><button id="reset" type="button">처음 상태로</button></div></div>
+</header>
+<main>
+  <section id="stage" aria-label="화면">
+    <div id="screen"><canvas id="main" aria-label="고른 카메라가 본 화면. 끌면 카메라가 배우 둘레를 돕니다"></canvas><p id="on"></p><p id="sub"></p><p id="wait">세트를 짓고 있습니다.</p></div>
+    <div id="play"><button id="go" type="button" class="light">재생</button><output id="clock"></output><p id="tip"></p></div>
+    <div id="line"><div id="lane"><div id="lines"></div><div id="cuts"></div><i id="head"></i></div></div>
+    <div id="wall"></div>
+  </section>
+  <aside aria-label="평면도와 설정">
+    <h2>평면도</h2>
+    <svg id="plan" viewBox="-300 -255 600 645" role="group" aria-label="위에서 본 세트. 카메라와 조명을 끌어 옮깁니다"></svg>
+    <p id="note"></p>
+    <div id="tabs" role="tablist"><button id="tab-best" role="tab" type="button">추천 구도</button><button id="tab-cam" role="tab" type="button">카메라</button><button id="tab-light" role="tab" type="button">조명</button></div>
+    <div id="panel" role="tabpanel"></div>
+  </aside>
+</main>
+<script>
+// 3D를 못 그리거나 파일을 못 받으면 기다리라는 말 대신 까닭을 보여 준다
+addEventListener('error', () => { const w = document.getElementById('wait'); if (!w.hidden) w.textContent = '세트를 열지 못했습니다. 새로고침하거나 다른 브라우저로 열어 주세요.'; }, true);
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
