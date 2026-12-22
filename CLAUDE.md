@@ -7,5 +7,6 @@
 - 조사는 원문을 열어 확인한 내용만 쓴다. 검색 요약만 본 것, 열지 못한 것은 그렇다고 적는다
 - 조사 결과는 `docs/research/`에 주제별 파일로 남긴다. 같은 주제를 다시 다루면 그 파일부터 읽는다
   - `docs/research/film-theater-production.md` — 실제 영화·연극 제작 과정, 부서장 역할과 지시 체계
+  - `docs/research/camera-and-shooting.md` — 카메라, 샷, 동선 평면도, 조명, 컷신 (촬영 화면 설계의 근거)
   - `docs/research/actor-role-preparation.md` — 배우의 배역 준비 방법 (AI 배우 맥락 설계의 근거)
   - `docs/research/actor-personas-public.md` — 실존 배우의 공개된 배역 이력 (배우 페르소나 시험용)
