@@ -188,7 +188,7 @@ const softLight = (s) => { s.fragmentShader = s.fragmentShader.replace('#include
 const STRAY = '{ vec3 un = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ); if ( !( abs( normalize( un ).z ) > 0.12 ) ) discard; }\n';
 function skinMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, envMapIntensity: 0.85 }), col = (v) => ({ value: new THREE.Color(v) }), num = (v) => ({ value: v });
-  const u = m.userData.u = { facing: { value: 0 }, exact: { value: 0 }, still: { value: 0 }, stare: { value: 0 }, headBack: { value: new THREE.Matrix4() }, shut: { value: 0 }, skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), gape: num(0), ...uniforms() };
+  const u = m.userData.u = { facing: { value: 0 }, exact: { value: 0 }, still: { value: 0 }, stare: { value: 0 }, headBack: { value: new THREE.Matrix4() }, seat: { value: new THREE.Matrix3() }, shut: { value: 0 }, skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), gape: num(0), ...uniforms() };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); softLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float facing; uniform mat4 headBack; attribute vec4 zone; attribute float neck; attribute vec2 lidShare; centroid varying float vNeck; centroid varying vec2 vLidShare; attribute vec3 front, rest, restN, twin, twinN; centroid varying vec4 vZone; centroid varying vec3 vFront, vRest, vRestN, vTwin, vTwinN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vNeck = neck; vLidShare = lidShare; vFront = front; vRest = rest; vRestN = restN; vTwin = twin; vTwinN = twinN;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvRest = mix( vRest, ( headBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0, neck * smoothstep( 0.9, 1.0, facing ) ); // 목은 고개와 다르게 돌아가므로 찍은 자리에서는 보이는 자리대로 그림을 얹는다');
@@ -347,13 +347,21 @@ export class Human {
     this.canvas = document.createElement('canvas'); this.canvas.width = this.canvas.height = 2048; this.skin = new THREE.CanvasTexture(this.canvas); this.skin.colorSpace = THREE.SRGBColorSpace; this.skin.anisotropy = 8;
     const m = skinMaterial(); m.map = this.skin;
     const fine = this.fine = refine({ vert: BODY.vert, uv: BODY.uv, tri: BODY.tri, count: COUNT }, BODY.bone, BODY.weight, (v) => v < 13380 && BODY.pos[v * 3 + 1] > 5.0 && Math.abs(BODY.pos[v * 3]) < 1.6);
-    this.body = this.mesh(fine, BODY.bone, BODY.weight, m); this.body.onBeforeRender = (_, __, camera) => { // 기준 그림을 찍은 자리에서 보고 있는지. 귀 앞 그늘은 그때만 그림대로 둔다
+    this.body = this.mesh(fine, BODY.bone, BODY.weight, m); this.body.onBeforeRender = (view, __, camera) => { // 기준 그림을 찍은 자리에서 보고 있는지. 귀 앞 그늘은 그때만 그림대로 둔다
       if (!this.cam) { this.body.material.userData.u.facing.value = 0; this.body.material.userData.u.exact.value = 0; return; } const eye = new V3().setFromMatrixPosition(camera.matrixWorld), at = this.bones.indexOf(this.bone.head), mid = new V3(0, 0.85, 0);
-      const back = this.body.material.userData.u.headBack.value.multiplyMatrices(this.bone.head.matrixWorld, this.skeleton.boneInverses[at]).invert(); eye.applyMatrix4(back); const cos = eye.sub(mid).normalize().dot(new V3(...this.cam.eye).multiplyScalar(0.1).sub(mid).normalize());
+      const back = this.body.material.userData.u.headBack.value.multiplyMatrices(this.bone.head.matrixWorld, this.skeleton.boneInverses[at]).invert(); eye.applyMatrix4(back); const off = eye.distanceTo(new V3(...this.cam.eye).multiplyScalar(0.1)); this.sit(view, camera, back, off < 1e-4); const cos = eye.sub(mid).normalize().dot(new V3(...this.cam.eye).multiplyScalar(0.1).sub(mid).normalize());
       this.body.material.userData.u.facing.value = smooth(0.9, 0.995, cos); this.body.material.userData.u.exact.value = smooth(0.9985, 0.9998, cos); this.body.material.uniformsNeedUpdate = true;
     };
     this.body.geometry.setAttribute('zone', new THREE.BufferAttribute(spread(fine, ZONE, 4), 4)); this.body.geometry.setAttribute('neck', new THREE.BufferAttribute(spread(fine, NECK, 1), 1)); this.body.geometry.setAttribute('lidShare', new THREE.BufferAttribute(spread(fine, Float32Array.from({ length: BODY.vert.length * 2 }, (_, i) => { const v = BODY.vert[i >> 1]; return v < 13380 ? SHUT.share[v * 2 + (i & 1)] : 0; }), 2), 2)); this.body.geometry.setAttribute('front', new THREE.BufferAttribute(spread(fine, FRONT, 3), 3)); this.mates = twins(spread(fine, Float32Array.from({ length: BODY.vert.length * 3 }, (_, i) => BODY.pos[BODY.vert[Math.floor(i / 3)] * 3 + i % 3]), 3));
     this.paint = document.createElement('canvas'); this.paintMap = new THREE.CanvasTexture(this.paint); this.paintMap.colorSpace = THREE.SRGBColorSpace; this.paintMap.anisotropy = 8;
+  }
+  /** 눈이 꼭 찍은 자리에 있을 때 화면의 점이 그림의 어느 점인지 구해 둔다. 아니면 비운다 */
+  sit(view, camera, back, same) {
+    const u = this.body.material.userData.u, seat = u.seat.value; if (!same) { seat.set(0, 0, 0, 0, 0, 0, 0, 0, 0); return; }
+    const p = view.getCurrentViewport(new THREE.Vector4()), i = camera.projectionMatrixInverse.elements, k = u.refK.value; // 화면 점 → 카메라에서 뻗는 방향 → 머리 기준 방향 → 그림 점
+    const ray = new THREE.Matrix3().set(i[0] * 2 / p.z, i[4] * 2 / p.w, i[12] - i[0] * (1 + 2 * p.x / p.z) - i[4] * (1 + 2 * p.y / p.w), i[1] * 2 / p.z, i[5] * 2 / p.w, i[13] - i[1] * (1 + 2 * p.x / p.z) - i[5] * (1 + 2 * p.y / p.w), 0, 0, -1);
+    const turn = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().multiplyMatrices(back, camera.matrixWorld)); seat.copy(u.refR.value).multiply(turn).multiply(ray);
+    seat.premultiply(new THREE.Matrix3().set(k.z, 0, -k.x, 0, -k.z, -k.y, 0, 0, -1));
   }
   mesh(src, bone, weight, material) {
     const g = new THREE.BufferGeometry(), n = src.vert.length, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
