@@ -165,9 +165,9 @@ export function tailor(m, u, map) {
 /** 찍은 자리에서 볼 때 사람의 윤곽을 원본대로 잘라 내고 테두리 색을 원본에서 가져온다. 모델은 면으로 이어져 있어서 그냥 두면 윤곽이 각져 보인다. 다른 자리에서는 아무 일도 하지 않는다 */
 export function trace(m, u, map, soft, push = 0, rest = false, still = u.still) {
   if (m.userData.traced) { m.userData.traced.value = map; return; }
-  const old = m.onBeforeCompile, key = m.customProgramCacheKey() + 'trace' + !!soft + push + rest, line = m.userData.traced = { value: map };
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey() + 'trace' + !!soft + push + rest + ( soft === null ), line = m.userData.traced = { value: map };
   m.onBeforeCompile = (s, r) => { old?.call(m, s, r);
-    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.exact, lineBack: u.headBack, still });
+    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.exact, lineBack: u.headBack, still, calm: u.still });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform mat4 lineBack; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;').replace('#include <project_vertex>', `
         vLine = ${rest ? 'vRest; // 표정을 지으면 윤곽도 얼굴을 따라 움직인다' : '( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;'}
         if ( lineOn > 0.985 ) { // 윤곽 가까이 있는 점은 바깥으로 조금 밀어 둔다. 면이 모자라면 잘라 낼 것이 없다
@@ -176,11 +176,16 @@ export function trace(m, u, map, soft, push = 0, rest = false, still = u.still) 
           vec3 more = transpose( turn ) * vec3( n, 0.0 ) * ${push.toFixed(1)} * smoothstep( 0.88, 0.65, a ) * w / lineK.z * 0.1; transformed += more; vLine += mat3( lineBack * modelMatrix ) * more * 10.0; }
         vHere = ( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;
         #include <project_vertex>`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform sampler2D line; uniform float lineOn, still; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform sampler2D line; uniform float lineOn, still, calm; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;')
+      .replace('#include <clipping_planes_fragment>', `float wide = 1.0; { vec3 q = lineR * ( vLine - lineO ), x = lineR * dFdx( vLine ), y = lineR * dFdy( vLine ); float w = lineK.w - q.z; wide = length( vec2( length( x.xy + q.xy * x.z / w ), length( y.xy + q.xy * y.z / w ) ) ) * lineK.z / w; } // 버린 점 옆에서는 이 계산이 틀어져 실금이 생긴다. 아무것도 버리기 전에 잰다
+        #include <clipping_planes_fragment>`)
+      .replace('#include <alphatest_fragment>', soft !== null ? `{ float u = vMapUv.x * ${1360}.0 - ${PAD[0]}.0, v = ( 1.0 - vMapUv.y ) * ${1510}.0 - ${PAD[1]}.0, brow = max( smoothstep( 130.0, 170.0, u ) * ( 1.0 - smoothstep( 318.0, 338.0, u ) ), smoothstep( 535.0, 550.0, u ) * ( 1.0 - smoothstep( 690.0, 740.0, u ) ) );
+        diffuseColor.a *= mix( 1.0 - brow * smoothstep( 385.0, 424.0, v ), 1.0, calm ); } // 눈썹이 움직이면 그 위로 내려온 앞머리 끝이 칼로 자른 듯 보인다. 끝을 서서히 비치게 해 살에 그린 가닥과 잇는다
+#include <alphatest_fragment>` : '#include <alphatest_fragment>')
       .replace('#include <tonemapping_fragment>', `if ( lineOn > 0.985 ) { vec3 q = lineR * ( vLine - lineO ); float w = lineK.w - q.z; vec2 at = vec2( lineK.x + lineK.z * q.x / w, lineK.y - lineK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
-        if ( at.x > ${17 / SIZE[0]} && at.x < ${1025 / SIZE[0]} && at.y > ${16 / SIZE[1]} && at.y < ${1234 / SIZE[1]} ) { vec4 c = texture2D( line, vec2( at.x, 1.0 - at.y ) ); if ( c.a < 0.25 ) { ${rest ? 'vec3 h = lineR * ( vHere - lineO ); float t = lineK.w - h.z; vec2 to = vec2( lineK.x + lineK.z * h.x / t, lineK.y - lineK.z * h.y / t ) / vec2( ' + SIZE[0] + '.0, ' + SIZE[1] + '.0 ); if ( texture2D( line, vec2( to.x, 1.0 - to.y ) ).a < 0.97 ) discard; c.a = 1.0; // 벌린 입 안쪽처럼 얼굴 한가운데 보이는 살은 자르지 않는다' : 'discard;'}
-          } float on = c.a > 0.88 && c.a < 0.96 ? 1.0 : 1.0 - smoothstep( 0.72, 0.88, c.a ); on = max( on, still ) * smoothstep( 0.985, 0.996, lineOn ); // 0.9 언저리는 안쪽 선을 뜻한다. 가만히 있는 얼굴은 어디나 그림 색 그대로다
-        gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, on );${soft ? ' gl_FragColor.a = mix( gl_FragColor.a, 1.0, on );' : ''} } }
+        if ( at.x > ${17 / SIZE[0]} && at.x < ${1025 / SIZE[0]} && at.y > ${16 / SIZE[1]} && at.y < ${1234 / SIZE[1]} ) { vec2 dot1 = at * vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ), mid1 = floor( dot1 ) + 0.5; if ( all( lessThan( abs( dot1 - mid1 ), vec2( 0.12 ) ) ) ) dot1 = mid1; /* 계산 오차로 100분의 몇 점 밀리면 선이 흐려진다 */ vec4 c = textureLod( line, vec2( dot1.x, ${SIZE[1]}.0 - dot1.y ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ), max( 0.0, log2( max( wide, 0.001 ) / 1.4143 ) - 0.02 ) ); if ( c.a < 0.25 ) { ${rest ? 'vec3 h = lineR * ( vHere - lineO ); float t = lineK.w - h.z; vec2 to = vec2( lineK.x + lineK.z * h.x / t, lineK.y - lineK.z * h.y / t ) / vec2( ' + SIZE[0] + '.0, ' + SIZE[1] + '.0 ); if ( texture2D( line, vec2( to.x, 1.0 - to.y ) ).a < 0.97 ) discard; c.a = 1.0; // 벌린 입 안쪽처럼 얼굴 한가운데 보이는 살은 자르지 않는다' : 'discard;'}
+          } float on = c.a > 0.88 && c.a < 0.96 ? 1.0 : 1.0 - smoothstep( 0.72, 0.88, c.a ); ${rest ? 'on = max( on, 1.0 - smoothstep( 468.0, 492.0, at.y * ' + SIZE[1] + '.0 ) ); /* 이마는 표정을 지어도 가려졌던 살이 드러나지 않는다. 그림을 그대로 써야 살에 그린 가닥 둘레에 실금이 없다 */ ' : ''}float solid = max( on * smoothstep( 0.3, 0.8, diffuseColor.a ), calm ) * smoothstep( 0.985, 0.996, lineOn ); on = max( on, max( calm, still * smoothstep( 0.8, 1.0, diffuseColor.a ) ) ) * smoothstep( 0.985, 0.996, lineOn ); // 0.9 언저리는 안쪽 선을 뜻한다. 가만히 있는 얼굴은 어디나 그림 색 그대로다
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, on );${soft ? ' gl_FragColor.a = mix( gl_FragColor.a, 1.0, solid ); // 표정을 지으면 가닥 끝은 다시 비치게 둔다. 막으면 눈썹 위가 톱니처럼 잘린다\n' : ''} } }
         #include <tonemapping_fragment>`); };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
