@@ -1,1 +1,3 @@
 __pycache__/
+# bake.py로 다시 만들 수 있는 40MB 자료라 아직 싣지 않는다
+actor-maker/data/
