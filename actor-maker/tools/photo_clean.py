@@ -46,6 +46,8 @@ strand=bl(cv2.dilate(((old>.5)&(((u>335)&(u<372)&(v>395)&(v<460))|((u>495)&(u<53
 a=al*np.maximum(end,strand);low=st(300,400,v);inn=(1-st(.93,1.03,r))*low+(1-st(1.04,1.18,r))*(1-low);inn=np.where(v>470,np.where((u>480)&(u<540)&(v<570),st(480,490,u)*(1-st(530,540,u)),0),inn)*(np.abs(u-452)<290)
 sub[...,3]=(old*(1-inn)+a*inn)*255;sub[...,:3]=sub[...,:3]*(1-inn[...,None])+fg*inn[...,None]
 lone=(sub[...,3]>60).astype('u1');cnt,lab,sta,_=cv2.connectedComponentsWithStats(lone);small=np.isin(lab,[i for i in range(1,cnt) if sta[i,4]<900])&(inn>.05);sub[...,3]*=1-np.clip(bl(cv2.dilate(small.astype('f4'),np.ones((9,9))),1.5),0,1) # 외딴 조각은 점처럼 떠 보인다
+# 눈썹 끝을 덮는 머리는 가장자리를 넓게 풀어 준다. 밑에 같은 결이 깔려 있어서 비쳐도 티가 안 난다
+g=np.zeros((H,W),'u1');cv2.fillPoly(g,[np.array([(640,380),(692,396),(712,430),(734,476),(756,512),(800,530),(822,548),(700,600),(600,500)])],255);g=bl(g.astype('f4')/255,11);g*=st(392,420,v)*(1-st(516,540,v))*st(676,692,u);sub[...,3]*=1-g
 sub[...,3]*=1-((u>376)&(u<488)&(v>436)&(v<490)) # 미간에 남은 옅은 점
 hair[260:,160:160+W]=sub
 rgb=hair[...,:3];q=(hair[...,3:]/255>.25).astype('f4');b=bl(rgb*q,5)/np.maximum(bl(q[...,0],5)[...,None],1e-3);t=np.clip(hair[...,3:]/255/.25,0,1)*1.;hair[...,:3]=np.where(q[...,0:1]>0,rgb,np.where(bl(q[...,0],5)[...,None]>.02,b,rgb))
