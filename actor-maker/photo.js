@@ -163,7 +163,7 @@ export function trace(m, u, map, soft, push = 0, rest = false) {
   if (m.userData.traced) { m.userData.traced.value = map; return; }
   const old = m.onBeforeCompile, key = m.customProgramCacheKey() + 'trace' + !!soft + push + rest, line = m.userData.traced = { value: map };
   m.onBeforeCompile = (s, r) => { old?.call(m, s, r);
-    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.facing, lineBack: u.headBack });
+    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.exact, lineBack: u.headBack });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform mat4 lineBack; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;').replace('#include <project_vertex>', `
         vLine = ${rest ? 'vRest; // 표정을 지으면 윤곽도 얼굴을 따라 움직인다' : '( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;'}
         if ( lineOn > 0.985 ) { // 윤곽 가까이 있는 점은 바깥으로 조금 밀어 둔다. 면이 모자라면 잘라 낼 것이 없다
