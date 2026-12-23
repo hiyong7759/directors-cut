@@ -75,6 +75,11 @@ export async function shapeOf(a) {
   // 원본 자료는 윗니가 입술 뒤로 숨고 아랫니가 앞에 보인다. 웃을 때 윗니가 보이게 내린다
   for (let i = 15060; i < 15128; i++) { P[i * 3 + 1] -= 0.045; P[i * 3 + 2] -= 0.03; } for (let i = 14992; i < 15060; i++) { P[i * 3 + 1] -= 0.09; P[i * 3 + 2] -= 0.05; } for (let i = 13380; i < 13606; i++) { P[i * 3 + 1] -= 0.09; P[i * 3 + 2] -= 0.08; }
   if (a.sculpt) { const d = a.sculpt; for (let i = 0; i < P.length; i++) P[i] += d[i]; }
+  if (a.neck) { // 어깨를 내려 목을 길게 한다. 머리는 그대로 두고 발은 제자리에 둔다
+    const name = BODY.meta.bones.map((b) => b.name), H = name.indexOf('head'), N = name.indexOf('neck_01'), high = middle(P, BODY.meta.bones[H].head)[1], base = middle(P, BODY.meta.bones[N].head)[1]; let low = 1e9; for (let i = 0; i < 13380; i++) low = Math.min(low, P[i * 3 + 1]);
+    for (let i = 0; i < P.length / 3; i++) { const y = P[i * 3 + 1]; let w = 0, own = 0; for (let k = 0; k < 4; k++) { const b = BODY.bone[i * 4 + k], q = BODY.weight[i * 4 + k] / 255; own += q; w += q * (b === H ? 0 : b === N ? 0.5 : 1); } if (own < 0.5) w = 1 - smooth(base, high, y); P[i * 3 + 1] -= a.neck * w * smooth(low, base, y); }
+  }
+
   return P;
 }
 export function tallOf(P) { let lo = 1e9, hi = -1e9; for (let i = 1; i < 13380 * 3; i += 3) { if (P[i] < lo) lo = P[i]; if (P[i] > hi) hi = P[i]; } return (hi - lo) * 10; }
@@ -353,16 +358,16 @@ export class Human {
       return m;
     };
     // 윗옷과 아래옷이 한 벌로 묶인 자료라서 점마다 적어 둔 위아래 표시로 색을 따로 입힌다
-    const cloth = async (row, top, bottom) => {
-      const m = await look(row), u = { dye: { value: row.dye ? await texture(row.dye) : m.map }, top: { value: new THREE.Color(top || '#fff') }, bottom: { value: new THREE.Color(bottom || '#fff') }, on: { value: new THREE.Vector2(top ? 1 : 0, bottom ? 1 : 0) } };
+    const cloth = async (row, top, bottom, solid) => {
+      const m = await look(row), u = { dye: { value: row.dye ? await texture(row.dye) : m.map }, top: { value: new THREE.Color(top || '#fff') }, bottom: { value: new THREE.Color(bottom || '#fff') }, on: { value: new THREE.Vector2(top ? 1 : 0, bottom ? 1 : 0) }, solid: { value: solid ? 0.26 : 9 } };
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float leg; varying float vLeg;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeg = leg;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeg; uniform sampler2D dye; uniform vec3 top, bottom; uniform vec2 on;').replace('#include <map_fragment>', '#include <map_fragment>\n{ float low = step( 0.5, vLeg ); diffuseColor.rgb = mix( diffuseColor.rgb, texture2D( dye, vMapUv ).rgb * mix( top, bottom, low ) * 1.15, mix( on.x, on.y, low ) ); }');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeg; uniform sampler2D dye; uniform vec3 top, bottom; uniform vec2 on; uniform float solid;').replace('#include <map_fragment>', '#include <map_fragment>\n{ float low = step( 0.5, vLeg ); diffuseColor.rgb = mix( diffuseColor.rgb, min( texture2D( dye, vMapUv ).rgb, vec3( mix( solid, 9.0, low ) ) ) * mix( top, bottom, low ) * 1.15, mix( on.x, on.y, low ) ); }');
       }; return m;
     };
     const hair = find('hair', a.hair), fit = find('outfit', a.outfit), shoe = find('shoes', a.shoes), brow = find('brow', a.brow), lash = find('lash', a.lash), dark = new THREE.Color(a.hairColor).multiplyScalar(0.55);
     if (!fit || !shoe) throw new Error('옷이나 신발이 목록에 없습니다');
-    const [P, lips, mats] = await Promise.all([shapeOf(a), texture('mask-lips', false), Promise.all([hair && look(hair, a.hairColor, { roughness: 0.6 }), cloth(fit, a.topColor, a.bottomColor), look(shoe, a.shoesColor), brow && look(brow, `#${dark.getHexString()}`, { soft: 1 }), look(lash, '#1a1412', { soft: 1 }),
+    const [P, lips, mats] = await Promise.all([shapeOf(a), texture('mask-lips', false), Promise.all([hair && look(hair, a.hairColor, { roughness: 0.6 }), cloth(fit, a.topColor, a.bottomColor, a.plainTop), look(shoe, a.shoesColor), brow && look(brow, `#${dark.getHexString()}`, { soft: 1 }), look(lash, '#1a1412', { soft: 1 }),
       look(LIST.teeth[0], null, { roughness: 0.3 }), look(LIST.tongue[0], null, { roughness: 0.4 }), null])]);
     const skinKey = JSON.stringify(skinMix(a)); if (late()) return false;
     if (skinKey !== this.skinKey) { this.mean = await paintSkin(this.canvas, a); this.skinKey = skinKey; this.skin.needsUpdate = true; }
@@ -422,6 +427,10 @@ export class Human {
   }
   /** 목둘레 깃을 다린다. 몸의 점 몇 개에 매달려 있어서 그대로 두면 끝이 톱니처럼 보인다 */
   iron(src, out) {
+    if (this.actor.collar) { // 셔츠 깃을 세워 목에 붙인다
+      const [cx, , cz] = [0, 1, 2].map((k) => middle(this.P, BODY.meta.bones[21].head)[k]), [rise, close, wide] = this.actor.collar; let top = -1e9; const far = (i) => 1 - smooth(wide, wide + 0.35, Math.abs(out[i * 3] - cx)); for (let i = 0; i < src.count; i++) if (far(i) > 0.9) top = Math.max(top, out[i * 3 + 1]);
+      for (let i = 0; i < src.count; i++) { const w = far(i) * smooth(top - 0.65, top - 0.05, out[i * 3 + 1]); if (!w) continue; out[i * 3 + 1] += rise * w; out[i * 3] += (cx - out[i * 3]) * close * w; out[i * 3 + 2] += (cz - out[i * 3 + 2]) * close * w; }
+    }
     const T = src.coarse || src.tri, neck = this.P[12053 * 3 + 1] - 2.2, sum = new Float32Array(out.length), n = new Float32Array(src.count);
     for (let k = 0; k < 10; k++) {
       sum.fill(0); n.fill(0); for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const a = src.vert[T[t + e]], b = src.vert[T[t + (e + 1) % 3]]; for (const [p, q] of [[a, b], [b, a]]) { n[p]++; for (let c = 0; c < 3; c++) sum[p * 3 + c] += out[q * 3 + c]; } }
