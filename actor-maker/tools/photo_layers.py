@@ -84,7 +84,7 @@ near=D(hs,41)&~cut;al=al*g(near.astype('f4'),4);al=np.where(cv2.erode(hs.astype(
 bw=g(brow.astype('f4'),9);al=al*(1-bw*(1-np.clip((505-np.arange(H)[:,None])/80.,0,1)))
 al=al*(1-g(poly((100,600),(143,585),(147,600),(152,560),(158,625),(164,560),(170,600),(176,552),(181,590),(192,556),(212,775),(100,775)).astype('f4'),1.5));al=np.clip((al-.08)/.88,0,1);al=g(al.astype('f4'),.8);hc=fill(im,(al>.93))
 # 두 층을 겹치면 원본과 똑같아지도록, 머리카락이 옅은 자리에 남은 차이를 살 층에 돌려준다
-sb_=cv2.GaussianBlur(im,(0,0),6)[:,826:827];sm_=g((poly((836,520),(925,520),(905,740),(845,790),(836,790))&~EARP).astype('f4'),4)[...,None];skin=skin*(1-sm_)+sb_*sm_
+sb_=cv2.GaussianBlur(im,(0,0),6)[:,826:827];sm_=g((poly((836,520),(925,520),(908,575),(892,622),(870,690),(846,758),(836,775))).astype('f4'),4)[...,None];skin=skin*(1-sm_)+sb_*sm_
 inside=g(cv2.erode((faceP|brow|poly((190,440),(215,300),(270,150),(400,100),(640,100),(800,300),(835,480))).astype('uint8'),np.ones((9,9))).astype('f4'),3);back=(src-al[...,None]*hc)/np.maximum(1-al,.12)[...,None];m_=(np.clip((.88-al)/.12,0,1)*inside)[...,None];skin=skin*(1-m_)+np.clip(back,0,255)*m_
 edge_=g((poly((100,540),(150,535),(172,535),(192,540),(200,790),(100,790))&~D(bg,5)).astype('f4'),1.5)[...,None];n_=np.asarray(Image.open('neck.png')).astype('f4');lw=g(poly((0,440),(260,440),(230,840),(0,840)).astype('f4'),8)[...,None];n_=n_*(1-lw)+skin*lw;Image.fromarray((n_*(1-edge_)+im*edge_).clip(0,255).astype('uint8')).save('neck.png') # 왼쪽 귀 앞머리는 너무 얇아서 살에 바로 그린다
 m_=(np.clip((al-.5)/.2,0,1)*(1-g(D(bg,13).astype('f4'),2)))[...,None];hc=hc*(1-m_)+np.clip((src-(1-al[...,None])*skin)/np.maximum(al,.4)[...,None],0,255)*m_
@@ -106,3 +106,12 @@ Image.fromarray(skin.clip(0,255).astype('uint8')).save('skin.png');Image.fromarr
 np.save('alpha.npy',al);Image.fromarray((cv2.erode((~bg).astype('uint8'),np.ones((21,21)))*255).astype('uint8')).resize((260,312),0).save('allow.png')
 v=np.full(rgba.shape[:2]+(3,),[200,120,120],'f4');v=v*(1-A[...,None]/255)+rgba[...,:3]*A[...,None]/255
 o=Image.new('RGB',(1900,1000));o.paste(Image.fromarray(im.astype('uint8')).resize((600,721)),(0,0));o.paste(Image.fromarray(skin.clip(0,255).astype('uint8')).resize((600,721)),(610,0));o.paste(Image.fromarray(v.clip(0,255).astype('uint8')).resize((680,755)),(1215,0));o.crop((0,0,1900,760)).save('see.png')
+# 목이 옷깃보다 길어도 옷 색이 목에 묻지 않게, 옷깃 자리는 가까운 목 피부색으로 메운다
+n_=np.asarray(Image.open('neck.png').convert('RGB')).astype('f4');ny,nx=np.mgrid[0:H,0:W];ln_=n_@np.array([.3,.59,.11],'f4')
+co_=D((ny>1035)&((nx<440)|(nx>690))&(ln_<72),9)|((ny>1000)&((nx<345)|(nx>868)));ix_=edt_(co_,return_distances=False,return_indices=True)
+fl_=n_[ix_[0],ix_[1]];fl_=cv2.GaussianBlur(fl_,(0,0),12);w_=g(co_.astype('f4'),3)[...,None];Image.fromarray((n_*(1-w_)+fl_*w_).clip(0,255).astype('uint8')).save('neck.png')
+n_=np.asarray(Image.open('neck.png').convert('RGB')).astype('f4');ln_=cv2.GaussianBlur(n_@np.array([.3,.59,.11],'f4'),(0,0),3);k_=np.maximum(1,96/np.maximum(ln_,8));skin_=np.array([118,100,99],'f4')
+w_=(g(((ny>830)&(nx<420)).astype('f4'),12)*np.clip((96-ln_)/14,0,1))[...,None];Image.fromarray((n_*(1-w_)+skin_*w_).clip(0,255).astype('uint8')).save('neck.png')
+# 보이는 귀는 원본 그대로 쓴다. 앞에서 머리카락에 가린 살을 메우다가 귀 안쪽까지 흐려졌다
+s_=np.asarray(Image.open('skin.png').convert('RGB')).astype('f4');er_=poly((911,582),(934,612),(934,566),(965,516),(1000,536),(1000,600),(975,680),(930,750),(885,781),(851,781),(850,752),(872,700),(895,632));w_=g(cv2.erode(er_.astype('uint8'),np.ones((3,3))).astype('f4'),1.2)[...,None]
+Image.fromarray((s_*(1-w_)+im*w_).clip(0,255).astype('uint8')).save('skin.png')
