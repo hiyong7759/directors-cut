@@ -77,12 +77,15 @@ export function growShell(cam, V, image, bone, body) {
 export function flipSide(cam, V, F, front, depth) {
   const g = new THREE.BufferGeometry(), src = front.attributes.position, pos = src.array.slice(), C = F.C, keep = new Uint8Array(src.count), idx = [];
   for (let k = 0; k < src.count; k++) {
-    let p = [-pos[k * 3] * 10, pos[k * 3 + 1] * 10, pos[k * 3 + 2] * 10]; if (p[0] > -0.45 || p[2] < 0.05) { pos[k * 3] *= -1; continue; }
+    let p = [-pos[k * 3] * 10, pos[k * 3 + 1] * 10, pos[k * 3 + 2] * 10]; const tu = front.attributes.uv.array[k * 2] * (SIZE[0] + 2 * PAD[0]) - PAD[0], tv = (1 - front.attributes.uv.array[k * 2 + 1]) * (SIZE[1] + PAD[1]) - PAD[1]; if (p[0] > -0.45 || p[2] < -0.6 || (tu > 835 && tv > 735)) { pos[k * 3] *= -1; continue; }
     const d = p.map((x, q) => x - C[q]), r = Math.hypot(...d), least = F.head(...p) + 0.07; if (r < least) p = d.map((x, q) => C[q] + x / r * least);
+    // 앞머리가 덮은 데는 그 밑으로, 그림 속 머리 윤곽 밖은 안쪽으로 넣는다
+    { const [u, v] = cam.see(p), e = [0, 1, 2].map((q) => cam.eye[q] - p[q]), f = d.reduce((s, x, q) => s + x * e[q], 0) / Math.hypot(...d) / Math.hypot(...e); if (f > 0.05 && V.a(u, v) > 0.6) { const w = Math.max(least, Math.hypot(...p.map((x, q) => x - C[q])) - 0.12); p = d.map((x, q) => C[q] + x / r * w); } }
+    for (let t = 0; t < 16; t++) { const [u, v] = cam.see(p); if (!(u > 0 && v > -70 && v < 545 && V.a(u, v) < 0.6 && depth.at(u, v) > 90)) break; for (const q of [0, 1, 2]) p[q] = C[q] + (p[q] - C[q]) * 0.985; }
     const [u, v] = cam.see(p), far = Math.hypot(...[0, 1, 2].map((q) => cam.eye[q] - p[q])), flesh = depth.at(u, v), face = [0, 1, 2].reduce((s, q) => s + d[q] / r * (cam.eye[q] - p[q]), 0) / far;
     // 찍은 자리에서 보이는 데는 그림에 머리카락이 있을 때만 남긴다
-    const shown = far < flesh + 0.03, strip = v > 540 && v < 760 && u < 200 && u > 140 + (v - 556) * 0.18;
-    keep[k] = strip ? 1 : shown ? (V.a(u, v) > 0.6 && face < 0.2 ? 1 : 0) : 1; pos.set(p.map((x) => x * 0.1), k * 3);
+    const shown = far < flesh + 0.03, strip = v > 480 && v < 780 && u < 200 && u > 122 && p[0] > -1.06;
+    keep[k] = strip ? 1 : shown ? (V.a(u, v) > 0.6 && face < 0.3 ? 1 : 0) : 1; pos.set(p.map((x) => x * 0.1), k * 3);
   }
   const t = front.index.array; for (let k = 0; k < t.length; k += 3) if (keep[t[k]] && keep[t[k + 1]] && keep[t[k + 2]]) idx.push(t[k], t[k + 2], t[k + 1]);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); for (const n of ['uv', 'skinIndex', 'skinWeight']) g.setAttribute(n, front.attributes[n]); g.setIndex(idx); g.computeVertexNormals(); return g;
@@ -109,11 +112,13 @@ export function growBack(cam, V, F, image, bone, depth, ear) {
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, q = [a, a + 1, a + W + 1, a + W + 2]; if (q.every((x) => edge[x] < -0.12)) continue; idx.push(a, a + W + 1, a + 1, a + 1, a + W + 1, a + W + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('edge', new THREE.BufferAttribute(edge, 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-export function shellMaterial(map, soft, back) {
+export function shellMaterial(map, soft, back, side) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, side: THREE.DoubleSide, toneMapped: false, ...(soft ? { transparent: true, depthWrite: false, alphaTest: 0.004 } : { alphaTest: 0.97 }) });
   m.onBeforeCompile = (s) => { s.uniforms.relight = { value: 0.3 }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float relight; const float photoOn = 1.0;').replace('#include <opaque_fragment>', LIT + '\n#include <opaque_fragment>'); };
   if (!back) { const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-    { float v = ( 1.0 - vMapUv.y ) * ${SIZE[1] + PAD[1]}.0 - ${PAD[1]}.0, u = vMapUv.x * ${SIZE[0] + 2 * PAD[0]}.0, g = sin( u * 0.31 ) * 9.0 + sin( u * 0.93 + 1.7 ) * 7.0 + sin( u * 0.077 ) * 12.0; diffuseColor.a *= smoothstep( -95.0, -8.0, v + g * step( v, -2.0 ) ); if ( ! gl_FrontFacing && v > 690.0 && u > ${835 + PAD[0]}.0 ) diffuseColor.a = 0.0; }`); }; m.customProgramCacheKey = () => 'front' + soft; }
+    { float v = ( 1.0 - vMapUv.y ) * ${SIZE[1] + PAD[1]}.0 - ${PAD[1]}.0, u = vMapUv.x * ${SIZE[0] + 2 * PAD[0]}.0, g = sin( u * 0.31 ) * 9.0 + sin( u * 0.93 + 1.7 ) * 7.0 + sin( u * 0.077 ) * 12.0; diffuseColor.a *= smoothstep( -95.0, -8.0, v + g * step( v, -2.0 ) ); if ( u < ${200 + PAD[0]}.0 ) diffuseColor.a *= 1.0 - smoothstep( 500.0, 512.0, v + g * 0.3 ) * smoothstep( ${138 + PAD[0]}.0, ${146 + PAD[0]}.0, u ); if ( ! gl_FrontFacing && v > 690.0 && u > ${835 + PAD[0]}.0 ) diffuseColor.a = 0.0; }`); }; m.customProgramCacheKey = () => 'front' + soft + !!side; }
+  // 뒤집어 붙인 구레나룻은 비스듬히 스치는 각도에서 살에 그려 둔 그림과 겹치므로 옅어진다
+  if (side) { const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `{ float v = ( 1.0 - vMapUv.y ) * ${SIZE[1] + PAD[1]}.0 - ${PAD[1]}.0, f = abs( dot( normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ), normalize( vViewPosition ) ) ); diffuseColor.a *= mix( 1.0, smoothstep( 0.2, 0.42, f ), smoothstep( 505.0, 530.0, v ) ); }\n#include <alphatest_fragment>`); }; }
   if (back) { const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float edge; varying float vEdge; varying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge; vAt = position * 10.0;');
     s.fragmentShader = s.fragmentShader.replace('uniform float relight;', `uniform float relight; varying float vEdge; varying vec3 vAt; float hash( float x ) { return fract( sin( x * 127.1 ) * 43758.5 ); } float grain( float x ) { float i = floor( x ), f = fract( x ); return mix( hash( i ), hash( i + 1.0 ), f * f * ( 3.0 - 2.0 * f ) ); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>\n{ float a = atan( vAt.x, vAt.z - 0.3 ), tip = grain( a * 14.0 ) * 0.16 + grain( a * 55.0 ) * 0.09 + grain( a * 190.0 ) * 0.05; diffuseColor.a = smoothstep( 0.0, 0.05, vEdge - tip + 0.06 ); diffuseColor.rgb *= 0.8 + 0.4 * grain( a * 120.0 + vAt.y * 0.7 ); }`); }; m.customProgramCacheKey = () => 'back' + soft; }

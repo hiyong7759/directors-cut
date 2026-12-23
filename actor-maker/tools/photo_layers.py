@@ -95,8 +95,12 @@ rgba=cv2.remap(np.dstack([hc,al*255]).astype('f4'),sx.astype('f4'),sy.astype('f4
 A=rgba[...,3];rag=g(np.random.default_rng(3).normal(size=A.shape).astype('f4'),3);rag=rag/rag.std()
 dome=1-np.sqrt(((xx-532)/402)**2+((yy-40)/195)**2);A=np.where(yy<8,np.clip((dome+rag*.004)*60,0,1)*255,A)
 side=(xx>1008);A=np.where(side,np.clip((40*np.sqrt(np.clip(1-((yy-325)/205)**2,0,1))+1006+rag*.7-xx)/3,0,1)*255*(abs(yy-325)<203),A);A=np.where(xx<6,A*(yy>150),A);A=np.where(xx<0,0,A);A=np.where((yy>110)&(yy<350),A*np.clip((xx-38)/12,0,1),A)
-back_=cv2.fillPoly(np.zeros(A.shape,'uint8'),[np.array([(832,772),(850,770),(893,770),(906,762),(940,742),(925,800),(905,850),(880,915),(866,925),(855,950),(832,950)])+[px,py]],1)
+back_=cv2.fillPoly(np.zeros(A.shape,'uint8'),[np.array([(839,772),(852,770),(893,770),(906,762),(940,742),(925,800),(905,850),(880,915),(866,925),(855,950),(842,950)])+[px,py]],1)
 A=np.maximum(A,g(back_.astype('f4'),1)*255);rgba[...,3]=A
+# 머리카락 끝에서 색이 까맣게 빠지거나 살색이 묻은 점은 가까운 머리카락 색으로 메운다
+lum_=rgba[...,:3]@np.array([.3,.59,.11],'f4');low_=(yy>530)&(yy<800)&(xx>120)&(xx<200);bad_=((lum_<17)&(A<253))|(low_&(A<250))
+from scipy.ndimage import distance_transform_edt as edt_
+ok_=~D(bad_,3)&(A>250)&(lum_<60);ix_=edt_(~ok_,return_distances=False,return_indices=True);fillc=rgba[ix_[0],ix_[1],:3];w_=g(D(bad_,3).astype('f4'),.7)[...,None];rgba[...,:3]=rgba[...,:3]*(1-w_)+fillc*w_
 o_=rgba[py:,px:px+W];a_=o_[...,3:]/255;e=np.abs(skin*(1-a_)+o_[...,:3]*a_-im).mean(2);print('겹친 차이 이마',e[180:420,290:560].mean().round(2),e[200:270,300:360].max().round(1))
 Image.fromarray(skin.clip(0,255).astype('uint8')).save('skin.png');Image.fromarray(rgba.clip(0,255).astype('uint8')).save('hair.png')
 np.save('alpha.npy',al);Image.fromarray((cv2.erode((~bg).astype('uint8'),np.ones((21,21)))*255).astype('uint8')).resize((260,312),0).save('allow.png')
