@@ -1,7 +1,7 @@
 // 배우 한 사람을 숫자 묶음으로 받아 3D 사람으로 만든다. 얼굴을 바꾸면 머리카락과 옷도 같은 점을 따라가므로 따로 맞출 일이 없다
 import * as THREE from 'three';
 import { drawFace, AREA } from './face.js';
-import { camera, uniforms, aim, GLSL, LIT, growShell, shellMaterial, volume, growBack, flipSide, fleshDepth, pixels, drape, tailor, trace } from './photo.js';
+import { camera, uniforms, aim, GLSL, GRAIN, LIT, growShell, shellMaterial, volume, growBack, flipSide, fleshDepth, pixels, drape, tailor, trace } from './photo.js';
 import { growHair, hairMaterial, scalp, STYLES, field } from './hair.js';
 export { STYLES, field, BODY as RAW };
 
@@ -190,12 +190,12 @@ const softLight = (s) => { s.fragmentShader = s.fragmentShader.replace('#include
 const STRAY = '{ vec3 un = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ); if ( !( abs( normalize( un ).z ) > 0.12 ) ) discard; }\n';
 function skinMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, envMapIntensity: 0.85 }), col = (v) => ({ value: new THREE.Color(v) }), num = (v) => ({ value: v });
-  const u = m.userData.u = { facing: { value: 0 }, exact: { value: 0 }, still: { value: 0 }, stare: { value: 0 }, headBack: { value: new THREE.Matrix4() }, seat: { value: new THREE.Matrix3() }, shut: { value: 0 }, skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), gape: num(0), ...uniforms() };
+  const u = m.userData.u = { facing: { value: 0 }, exact: { value: 0 }, still: { value: 0 }, stare: { value: 0 }, headBack: { value: new THREE.Matrix4() }, seat: { value: new THREE.Matrix3() }, crown: { value: new THREE.Vector3() }, shut: { value: 0 }, skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), gape: num(0), ...uniforms() };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); softLight(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float facing; uniform mat4 headBack; attribute vec4 zone; attribute float neck; attribute vec2 lidShare; centroid varying float vNeck; centroid varying vec2 vLidShare; attribute vec3 front, rest, restN, twin, twinN; centroid varying vec4 vZone; centroid varying vec3 vFront, vRest, vRestN, vTwin, vTwinN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vNeck = neck; vLidShare = lidShare; vFront = front; vRest = rest; vRestN = restN; vTwin = twin; vTwinN = twinN;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvRest = mix( vRest, ( headBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0, neck * smoothstep( 0.9, 1.0, facing ) ); // 목은 고개와 다르게 돌아가므로 찍은 자리에서는 보이는 자리대로 그림을 얹는다');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      centroid varying vec4 vZone; centroid varying float vNeck; centroid varying vec2 vLidShare; uniform float shut; centroid varying vec3 vFront, vTwin, vTwinN; uniform float facing, clean, gape, lipOn, lipFade, beard, rough, scalpOn; uniform vec3 skinColor, mean, lip, beardColor; uniform sampler2D lips, pores, paint, tint; uniform float tintOn; float onLip; ${GLSL}`)
+      centroid varying vec4 vZone; centroid varying float vNeck; centroid varying vec2 vLidShare; uniform float shut; uniform vec3 crown; ${GRAIN} centroid varying vec3 vFront, vTwin, vTwinN; uniform float facing, clean, gape, lipOn, lipFade, beard, rough, scalpOn; uniform vec3 skinColor, mean, lip, beardColor; uniform sampler2D lips, pores, paint, tint; uniform float tintOn; float onLip; ${GLSL}`)
       .replace('#include <map_fragment>', `{ vec3 fine = texture2D( map, vMapUv ).rgb / mean, wide = texture2D( map, vMapUv, 4.6 ).rgb / mean; onLip = texture2D( lips, vMapUv ).r;
         // 원본 그림에서는 얼룩과 주름만 가져오고 살색은 따로 고른 색을 쓴다
         float flat_ = clean * ( 1.0 - vZone.z ); vec3 k = mix( fine, mix( vec3( 1.0 ), wide, 0.3 ) * mix( vec3( 1.0 ), fine / max( wide, 0.05 ), 0.25 ), flat_ );
@@ -235,6 +235,11 @@ function skinMaterial() {
           vec2 rosy = vec2( y - 6.98, z - 0.86 ) / vec2( 0.3, 0.42 ); float spot = texture2D( pores, vMapUv * 3.1 ).r - texture2D( pores, vMapUv * 3.1, 6.0 ).r, fleck = texture2D( pores, vMapUv * 19.0 ).r - 0.5;
           vec3 d = c * ( 1.0 - 0.09 * hollow * ( 1.0 - auricle ) + 0.07 * bone * ( 1.0 - auricle ) ) * ( 1.0 + 0.05 * spot + 0.04 * fleck ) * mix( vec3( 1.0, 0.99, 1.035 ), vec3( 1.0 ), auricle ) * mix( vec3( 1.0 ), vec3( 1.02, 0.985, 0.995 ), exp( - dot( rosy, rosy ) ) * ( 1.0 - auricle ) );
           d *= mix( vec3( 1.0 ), vec3( 1.045, 0.965, 0.985 ), auricle * ( 0.45 + 0.55 * smoothstep( 0.35, 0.2, dot( c, vec3( 0.333 ) ) ) ) ); c = mix( c, d, on ); }
+        if ( photoOn > 0.5 && facing < 0.97 && vRest.x < -0.35 && vRest.y > 8.4 && vRest.y < 9.8 && vRest.z > 0.45 ) { // 그림에 안 보이는 오른쪽 관자놀이. 살에 그린 머리가 가로로 뚝 잘려 있어서 헤어라인을 따라 머리 껍질과 같은 결로 다시 칠한다
+          float z = vRest.z, line = z > 1.34 ? mix( 9.1, 9.3, ( z - 1.34 ) / 0.1 ) : z > 1.2 ? mix( 8.965, 9.1, ( z - 1.2 ) / 0.14 ) : z > 1.02 ? mix( 8.82, 8.965, ( z - 1.02 ) / 0.18 ) : z > 0.75 ? mix( 8.69, 8.82, ( z - 0.75 ) / 0.27 ) : mix( 8.6, 8.69, ( z - 0.6 ) / 0.15 );
+          vec3 out3 = normalize( vRest - crown ); float a = atan( vRest.x, vRest.z - 0.3 ), turn = ( atan( out3.x, out3.z ) / 6.2831853 + 0.5 ) * 16.0, tip = ( grain( a * 38.0 ) - 0.5 ) * 0.07 + ( grain( a * 130.0 ) - 0.5 ) * 0.05;
+          vec3 rear = texture2D( hairPhoto, vec2( ( 160.0 + mix( 690.0, 850.0, abs( mod( turn, 2.0 ) - 1.0 ) ) ) / 1360.0, 1.0 - ( 260.0 + mix( 60.0, 440.0, clamp( acos( out3.y ) / 2.7018, 0.0, 1.0 ) ) ) / 1510.0 ) ).rgb * ( 0.8 + 0.4 * grain( a * 120.0 + vRest.y * 0.7 ) );
+          c = mix( c, rear, smoothstep( -0.035, 0.045, vRest.y - line + tip ) * smoothstep( -0.38, -0.46, vRest.x ) * smoothstep( 0.5, 0.62, z ) * ( 1.0 - smoothstep( 0.8, 0.95, facing ) ) ); }
         if ( photoOn > 0.5 && shut > 0.0 && vLidShare.x > 0.0 ) { // 감은 눈꺼풀에 눈가 그림이 늘어나면 멍든 듯 보인다. 고른 살빛을 칠하고 끝에 속눈썹 선을 긋는다
           float w = vLidShare.x, moved = vLidShare.y, hair = texture2D( pores, vec2( vFront.x * 9.0, 0.37 ) ).r; vec3 lid = mix( vec3( 0.36, 0.262, 0.262 ), vec3( 0.29, 0.196, 0.2 ), smoothstep( 0.35, 0.9, w ) );
           float on = smoothstep( 0.08, 0.5, shut ); c = mix( c, lid, smoothstep( 0.06, 0.5, w ) * smoothstep( 0.05, 0.6, moved ) * on * 0.92 );
@@ -469,7 +474,7 @@ export class Human {
     if (this.cam) { // 그림을 비추는 배우는 머리카락도 그림에서 가져온다
       const F = field(this.P, BODY.pos), map = a.photo.hair, V = volume(this.cam, F, map.image), at = ix('head'), depth = fleshDepth(this.cam, map.image, { P: this.P, tri: BODY.tri, vert: BODY.vert });
       const back = growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]); if (a.nape) { const p = back.attributes.position.array, q = Float32Array.from(p, (x) => x / M); drape(this.cam, q, a.nape); q.forEach((x, i) => { p[i] = x * M; }); } // 목을 옮긴 만큼 뒷머리도 옮겨야 목이 뚫고 나오지 않는다
-      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing, F.C)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true, this.body.material.userData.u.facing, F.C))]; this.shell[3].renderOrder = 6; return;
+      this.body.material.userData.u.crown.value.set(...F.C); const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing, F.C)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true, this.body.material.userData.u.facing, F.C))]; this.shell[3].renderOrder = 6; return;
     }
     const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks); [this.hair, this.hairSoft] = put(g, (soft) => hairMaterial(a.hairColor, soft, seeded(5)));
   }

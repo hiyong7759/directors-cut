@@ -34,6 +34,8 @@ e=np.zeros((H,W),'u1');cv2.fillPoly(e,[np.array([(364,548),(374,552),(388,584),(
 for P,row in (([(262,566),(300,574),(330,577),(372,572),(380,588),(350,600),(310,602),(276,594),(258,578)],612),([(596,572),(612,584),(640,590),(662,582),(672,586),(660,597),(636,603),(612,599),(596,588)],616)):
     g=np.zeros((H,W),'u1');cv2.fillPoly(g,[np.array(P)],255);g=bl(g.astype('f4')/255,3)[...,None];below=cv2.GaussianBlur(skin[row-6:row+6].mean(0)[None],(0,0),sigmaX=9,sigmaY=.1)[0]
     flat=below[None]*(1-.1*np.exp(-((v-row+34)/9)**2))[...,None]*np.array([1.01,.985,.985])+bl(np.random.default_rng(8).normal(0,1,im.shape).astype('f4'),.8)*2.5;skin=skin*(1-g*.9)+flat*g*.9
+# 왼쪽 눈썹 끝은 머리카락 밑으로 이어진다. 메운 살을 두면 옆에서 볼 때 머리 가장자리가 자로 그은 듯 보이므로 그림의 어두운 결을 그대로 깐다
+g=np.zeros((H,W),'u1');cv2.fillPoly(g,[np.array([(672,404),(700,396),(812,398),(822,548),(790,540),(748,522),(728,500),(704,458),(676,446)])],255);g=bl(g.astype('f4')/255,5)[...,None];skin=skin*(1-g)+im*g
 Image.fromarray(skin.clip(0,255).astype('u1')).save(D+'/skin.png')
 # 2. 앞머리: 살보다 얼마나 어두운가로 투명도를 정하고, 섞여 든 살색을 뺀다
 S=bl(fill.mean(2),5)/side*.98;al=np.clip((S-10-L)/(S-10-62),0,1);al=st(0,1,np.clip((bl(al,.7)-.06)/.9,0,1)) # 잡티가 점으로 남지 않게 아주 옅은 곳은 비운다
