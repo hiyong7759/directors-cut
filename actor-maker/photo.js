@@ -11,11 +11,11 @@ export function camera({ q, O, D }) {
     see: (p) => { const d = [0, 1, 2].map((i) => p[i] - O[i]), v = R.map((r) => r[0] * d[0] + r[1] * d[1] + r[2] * d[2]), w = D - v[2]; return [q[3] + F * v[0] / w, q[4] - F * v[1] / w, w]; },
     ray: (u, v) => { const a = [(u - q[3]) / F, -(v - q[4]) / F, -1], d = [0, 1, 2].map((i) => R[0][i] * a[0] + R[1][i] * a[1] + R[2][i] * a[2]), n = Math.hypot(...d); return d.map((x) => x / n); } };
 }
-export const uniforms = () => ({ photo: { value: null }, photoOn: { value: 0 }, refR: { value: new THREE.Matrix3() }, refO: { value: new THREE.Vector3() }, refK: { value: new THREE.Vector4() }, relight: { value: 0.25 }, plain: { value: new THREE.Color('#a99a99') } });
-export function aim(u, cam, map) { u.photo.value = map; u.photoOn.value = map ? 1 : 0; if (!cam) return; u.refR.value.set(...cam.R[0], ...cam.R[1], ...cam.R[2]); u.refO.value.set(...cam.O); u.refK.value.set(cam.u0, cam.v0, cam.F, cam.D); }
-export const GLSL = `uniform sampler2D photo; uniform float photoOn, relight; uniform mat3 refR; uniform vec3 refO, plain; uniform vec4 refK; varying vec3 vRest, vRestN;
-  vec4 lookUp( vec3 p, vec3 n ) { vec3 q = refR * ( p - refO ); float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
-    return vec4( texture2D( photo, vec2( at.x, 1.0 - at.y ) ).rgb, dot( refR * n, normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); }`;
+export const uniforms = () => ({ photo: { value: null }, neckPhoto: { value: null }, photoOn: { value: 0 }, refR: { value: new THREE.Matrix3() }, refO: { value: new THREE.Vector3() }, refK: { value: new THREE.Vector4() }, relight: { value: 0.25 }, plain: { value: new THREE.Color('#a99a99') } });
+export function aim(u, cam, map, neck) { u.photo.value = map; u.neckPhoto.value = neck || map; u.photoOn.value = map ? 1 : 0; if (!cam) return; u.refR.value.set(...cam.R[0], ...cam.R[1], ...cam.R[2]); u.refO.value.set(...cam.O); u.refK.value.set(cam.u0, cam.v0, cam.F, cam.D); }
+export const GLSL = `uniform sampler2D photo, neckPhoto; uniform float photoOn, relight; uniform mat3 refR; uniform vec3 refO, plain; uniform vec4 refK; centroid varying vec3 vRest, vRestN;
+  vec4 lookUp( vec3 p, vec3 n, float neck ) { vec3 q = refR * ( p - refO ); float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
+    at.y = 1.0 - at.y; return vec4( mix( texture2D( photo, at ).rgb, texture2D( neckPhoto, at ).rgb, neck ), dot( refR * n, normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); }`;
 // 그림에는 이미 빛이 들어 있다. 장면의 빛은 밝기 차이만큼만 더한다
 export const LIT = `if ( photoOn > 0.5 ) { vec3 lit = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) / max( diffuseColor.rgb, vec3( 0.003 ) ); outgoingLight = diffuseColor.rgb * mix( vec3( 1.0 ), clamp( lit / 1.1, 0.0, 1.8 ), relight * photoOn ); }`;
 const mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -31,21 +31,14 @@ export function volume(cam, F, image) {
   const rim = []; for (let v = -PAD[1]; v < 770; v += 14) for (let u = -PAD[0]; u < SIZE[0] + PAD[0]; u += 14) if (solid(u, v) && !(solid(u - 14, v) && solid(u + 14, v) && solid(u, v - 14) && solid(u, v + 14)) && (u < 160 || u > 860 || v < 60)) rim.push(cam.ray(u, v));
   for (let k = 0; k < 4; k++) for (const d of rim) {
     const [t, miss] = hit(d); if (miss <= 0.004) continue; const p = [0, 1, 2].map((q) => cam.eye[q] + d[q] * t - C[q]), l = Math.hypot(...p);
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const e = (j + 0.5) / H * Math.PI, z = ((i + 0.5) / W - 0.5) * 2 * Math.PI, dot = (Math.sin(e) * Math.sin(z) * p[0] + Math.cos(e) * p[1] + Math.sin(e) * Math.cos(z) * p[2]) / l, g = Math.acos(Math.min(1, Math.max(-1, dot))); more[j * W + i] += miss * 0.9 * Math.exp(-((g / 0.3) ** 2)); }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const e = (j + 0.5) / H * Math.PI, z = ((i + 0.5) / W - 0.5) * 2 * Math.PI, dot = (Math.sin(e) * Math.sin(z) * p[0] + Math.cos(e) * p[1] + Math.sin(e) * Math.cos(z) * p[2]) / l, g = Math.acos(Math.min(1, Math.max(-1, dot))); more[j * W + i] += miss * 0.7 * Math.exp(-((g / 0.5) ** 2)); }
   }
   return { lift, hit, extra, a };
 }
-/** 그림 속 머리카락을 머리통 위에 얹은 겉면. 찍은 자리에서 보면 그림과 같고, 돌려 보면 머리통을 따라 둥글다 */
-export function growShell(cam, V, image, bone, body) {
-  // 귀 뒤로 내려온 머리카락은 목 뒤에 있다
-  const nape = (u, v) => v > 775 || (u > 895 && v > 690);
-  const step = 9, w = Math.floor(image.width / step) + 1, h = Math.floor(image.height / step) + 1, T = new Float32Array(w * h), on = new Uint8Array(w * h), rays = [];
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const n = j * w + i, u = i * step - PAD[0], v = j * step - PAD[1], d = rays[n] = cam.ray(u, v); let a = 0; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) a = Math.max(a, V.a(u + x * step, v + y * step)); on[n] = a > 0.02 ? 1 : 0;
-    T[n] = nape(u, v) ? (-0.12 - cam.eye[2]) / d[2] : V.hit(d)[0];
-  }
-  for (let k = 0; k < 14; k++) { const s = T.slice(); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; let a = 0, c = 0; for (const q of [n, n - 1, n + 1, n - w, n + w]) if (Math.abs(s[q] - s[n]) < 0.35) { a += s[q]; c++; } T[n] = a / c; } }
-  // 그림에 머리카락이 보이는 자리에서는 머리카락이 늘 살보다 앞에 있다
+const STEP = 9;
+/** 찍은 자리에서 살까지의 거리. 머리카락이 살 앞인지 뒤인지 가리는 데 쓴다 */
+export function fleshDepth(cam, image, body) {
+  const step = STEP, w = Math.floor(image.width / step) + 1, h = Math.floor(image.height / step) + 1;
   const near = new Float32Array(w * h).fill(99), spot = new Map(), seen = (v) => { let s = spot.get(v); if (!s) { const p = [body.P[v * 3], body.P[v * 3 + 1], body.P[v * 3 + 2]], [a, b] = cam.see(p); s = [(a + PAD[0]) / step, (b + PAD[1]) / step, Math.hypot(p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2])]; spot.set(v, s); } return s; };
   for (let t = 0; t < body.tri.length; t += 3) {
     const v = [0, 1, 2].map((k) => body.vert[body.tri[t + k]]); if (body.P[v[0] * 3 + 1] < 5.4 || v[0] >= 13380) continue; const [a, b, c] = v.map(seen), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(det) < 1e-6) continue;
@@ -53,24 +46,54 @@ export function growShell(cam, V, image, bone, body) {
       const s = ((i - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (j - a[1])) / det, q = ((b[0] - a[0]) * (j - a[1]) - (i - a[0]) * (b[1] - a[1])) / det; if (s < -0.15 || q < -0.15 || s + q > 1.15) continue; const z = a[2] + (b[2] - a[2]) * s + (c[2] - a[2]) * q; if (z < near[j * w + i]) near[j * w + i] = z;
     }
   }
-  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; if (!on[n] || nape(i * step - PAD[0], j * step - PAD[1])) continue; let z = 99; for (const q of [n, n - 1, n + 1, n - w, n + w]) z = Math.min(z, near[q]); if (z < 90) T[n] = Math.min(T[n], z - 0.03); }
+  return { near, at: (u, v) => { const i = Math.round((u + PAD[0]) / step), j = Math.round((v + PAD[1]) / step); return i < 0 || j < 0 || i >= w || j >= h ? 99 : near[j * w + i]; } };
+}
+/** 그림 속 머리카락을 머리통 위에 얹은 겉면. 찍은 자리에서 보면 그림과 같고, 돌려 보면 머리통을 따라 둥글다 */
+export function growShell(cam, V, image, bone, body) {
+  // 귀 뒤로 내려온 머리카락은 목 뒤에 있다
+  const nape = (u, v) => v > 775 || (u > 895 && v > 690) || (u > 835 && v > 755);
+  const step = STEP, w = Math.floor(image.width / step) + 1, h = Math.floor(image.height / step) + 1, T = new Float32Array(w * h), on = new Uint8Array(w * h), rays = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const n = j * w + i, u = i * step - PAD[0], v = j * step - PAD[1], d = rays[n] = cam.ray(u, v); let a = 0; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) a = Math.max(a, V.a(u + x * step, v + y * step)); on[n] = a > 0.02 ? 1 : 0;
+    T[n] = nape(u, v) ? (-0.12 - cam.eye[2]) / d[2] : V.hit(d)[0];
+  }
+  for (let k = 0; k < 14; k++) { const s = T.slice(); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; let a = 0, c = 0; for (const q of [n, n - 1, n + 1, n - w, n + w]) if (Math.abs(s[q] - s[n]) < 0.35) { a += s[q]; c++; } T[n] = a / c; } }
+  const near = body.near; // 그림에 머리카락이 보이는 자리에서는 머리카락이 늘 살보다 앞에 있다
+  // 살과 맞닿은 데서는 붙어 있고 멀어질수록 떠오른다. 돌려 봤을 때 머리카락과 이마가 따로 놀지 않게 하려고 잰다
+  const gap = new Float32Array(w * h).fill(99); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (near[j * w + i] < 90 && V.a(i * step - PAD[0], j * step - PAD[1]) < 0.5) gap[j * w + i] = 0;
+  for (const dir of [1, -1]) for (let c = 0; c < w * h; c++) { const n = dir > 0 ? c : w * h - 1 - c, i = n % w; for (const [q, l, ok] of [[n - dir, 1, dir > 0 ? i > 0 : i < w - 1], [n - dir * w, 1, true], [n - dir * (w + 1), 1.4, dir > 0 ? i > 0 : i < w - 1], [n - dir * (w - 1), 1.4, dir > 0 ? i < w - 1 : i > 0]]) if (ok && q >= 0 && q < w * h) gap[n] = Math.min(gap[n], gap[q] + l); }
+  for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; if (!on[n] || nape(i * step - PAD[0], j * step - PAD[1])) continue; let z = 99; for (const q of [n, n - 1, n + 1, n - w, n + w]) z = Math.min(z, near[q]); if (z < 90) T[n] = Math.min(mix(z - 0.03, T[n], smooth(1, 13, gap[n])), z - 0.03); }
   for (let k = 0; k < 3; k++) { const s = T.slice(); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; if (!on[n]) continue; let a = 0, c = 0; for (const q of [n, n - 1, n + 1, n - w, n + w]) if (on[q] && Math.abs(s[q] - s[n]) < 0.35) { a += s[q]; c++; } T[n] = Math.min(s[n], a / c); } }
   const pos = new Float32Array(w * h * 3), uv = new Float32Array(w * h * 2), si = new Uint8Array(w * h * 4), sw = new Uint8Array(w * h * 4), idx = [];
   for (let n = 0; n < w * h; n++) { const i = n % w, j = (n - i) / w; for (let k = 0; k < 3; k++) pos[n * 3 + k] = (cam.eye[k] + rays[n][k] * T[n]) * 0.1; uv[n * 2] = i * step / image.width; uv[n * 2 + 1] = 1 - j * step / image.height; si[n * 4] = bone; sw[n * 4] = 255; }
-  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, q = [a, a + 1, a + w, a + w + 1]; if (!q.some((x) => on[x])) continue; const t = q.map((x) => T[x]); if (Math.max(...t) - Math.min(...t) > 1.1) continue; idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
+  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, q = [a, a + 1, a + w, a + w + 1]; if (!q.some((x) => on[x])) continue; const t = q.map((x) => T[x]), low = q.map((x) => nape(x % w * step - PAD[0], Math.floor(x / w) * step - PAD[1])); if (low.some((x) => x !== low[0])) continue; if (Math.max(...t) - Math.min(...t) > 1.1) continue; idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(idx); g.computeVertexNormals();
-  g.userData.depth = (u, v) => { const i = Math.round((u + PAD[0]) / step), j = Math.round((v + PAD[1]) / step); return i < 0 || j < 0 || i >= w || j >= h ? 0 : T[j * w + i]; }; return g;
+  return g;
 }
-/** 뒤에서 자란 가닥이 그림 속 앞머리를 뚫거나 윤곽 밖으로 삐져나오지 않게 다듬는다 */
-export function trim(cam, V, depth, allow) {
-  const ok = (u, v) => V.a(u, v) > 0.35 || (u >= 0 && v >= 0 && u < SIZE[0] && (v >= SIZE[1] || allow.at(u / SIZE[0] * allow.w, v / SIZE[1] * allow.h) > 0.5));
-  return (path) => {
-    const out = []; for (const p of path) { const [u, v] = cam.see(p); if (!ok(u, v) || (u > 815 && u < 965 && v > 730)) break; const d = p.map((x, k) => x - cam.eye[k]), l = Math.hypot(...d), t = V.a(u, v) > 0.35 ? depth(u, v) + 0.03 : 0; out.push(t > l ? p.map((x, k) => cam.eye[k] + d[k] / l * t) : p); }
-    if (out.length < 4) return null; const n = path.length - 1, m = out.length - 1; return path.map((_, i) => { const f = i / n * m, a = Math.min(m - 1, Math.floor(f)); return [0, 1, 2].map((k) => mix(out[a][k], out[a + 1][k], f - a)); });
-  };
+/** 그림에 안 보이는 옆과 뒤의 머리카락. 앞머리와 같은 그림에서 머릿결을 가져와 앞과 색이 이어진다 */
+export function growBack(cam, V, F, image, bone, depth, ear) {
+  const W = 144, H = 72, C = F.C, n = (W + 1) * (H + 1), pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), edge = new Float32Array(n), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = [], wave = (x) => Math.abs(((x % 2) + 2) % 2 - 1);
+  // 옆에서 본 머리카락 아랫선. 구레나룻, 귀 위, 목덜미 순서로 앞에서 뒤로 간다
+const top = ear[0], lobe = ear[1], K = [[-0.1, lobe - 0.42], [0.05, lobe - 0.3], [0.2, lobe + 0.05], [0.3, top - 0.2], [0.4, top - 0.1], [0.6, top - 0.08], [0.66, lobe + 0.12], [0.75, lobe + 0.16], [0.86, top + 0.1], [1.0, top + 0.7]];
+  const low = (z) => { if (z <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (z <= K[i][0]) return mix(K[i - 1][1], K[i][1], smooth(K[i - 1][0], K[i][0], z)); return top + 0.8; };
+  for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) {
+    const k = j * (W + 1) + i, a = (i / W - 0.5) * 2 * Math.PI, e = j / H * Math.PI * 0.86, d = [Math.sin(e) * Math.sin(a), Math.cos(e), Math.sin(e) * Math.cos(a)], p0 = [0, 1, 2].map((q) => C[q] + d[q]), r = F.head(...p0), base = p0.map((_, q) => C[q] + d[q] * r), l = V.lift(base) - 0.03, p = base.map((x, q) => x + d[q] * l), tight = mix(0.97, 1, smooth(lobe - 0.5, lobe + 0.3, p[1])), foot = low(p[2]);
+    // 목덜미 쪽은 머리통을 따라 말려 들지 않고 곧게 떨어진다
+    p[0] *= tight; p[2] = -0.05 + (p[2] + 0.05) * tight; const [u, v] = cam.see(p), face = [0, 1, 2].reduce((s, q) => s + d[q] * (cam.eye[q] - p[q]), 0) / Math.hypot(...[0, 1, 2].map((q) => cam.eye[q] - p[q]));
+    const hairy = V.a(u, v) > 0.5, deep = [[45, 0], [-45, 0], [0, 45], [0, -45]].every(([x, y]) => V.a(u + x, v + y) > 0.5), flesh = depth.at(u, v), far = Math.hypot(...[0, 1, 2].map((q) => cam.eye[q] - p[q])); let rim = p[1] - foot;
+    if (hairy) { if (deep && face > 0.1) rim = -0.2; else if (face > 0.5) rim = -0.2; else if (face > -0.1 && far < flesh + 0.1 && v < 740) rim = Math.max(rim, 0.2); } else if (u > 0 && u < SIZE[0] && v > 0 && far < flesh + 0.02 && !(face < 0.6 && v < 470 && flesh > 90) && !(v > 540 && v < 750 && u < 230 && u > 146 + (v - 556) * 0.18 && face < 0.12)) rim = Math.min(rim, -0.2);
+    pos.set(p.map((x) => x * 0.1), k * 3); edge[k] = rim; si[k * 4] = bone; sw[k * 4] = 255;
+    uv[k * 2] = (PAD[0] + mix(690, 850, wave(i / 9))) / image.width; uv[k * 2 + 1] = 1 - (PAD[1] + mix(60, 440, j / H)) / image.height;
+  }
+  for (let t = 0; t < 2; t++) { const s = edge.slice(); for (let j = 1; j < H; j++) for (let i = 0; i <= W; i++) { const k = j * (W + 1), l = k + (i ? i - 1 : W - 1), r = k + (i < W ? i + 1 : 1); edge[k + i] = (s[k + i] * 2 + s[l] + s[r] + s[k + i - W - 1] + s[k + i + W + 1]) / 6; } }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, q = [a, a + 1, a + W + 1, a + W + 2]; if (q.every((x) => edge[x] < -0.12)) continue; idx.push(a, a + W + 1, a + 1, a + 1, a + W + 1, a + W + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('edge', new THREE.BufferAttribute(edge, 1)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-export function shellMaterial(map, soft) {
+export function shellMaterial(map, soft, back) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, side: THREE.DoubleSide, toneMapped: false, ...(soft ? { transparent: true, depthWrite: false, alphaTest: 0.004 } : { alphaTest: 0.97 }) });
   m.onBeforeCompile = (s) => { s.uniforms.relight = { value: 0.3 }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float relight; const float photoOn = 1.0;').replace('#include <opaque_fragment>', LIT + '\n#include <opaque_fragment>'); };
+  if (back) { const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float edge; varying float vEdge; varying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge; vAt = position * 10.0;');
+    s.fragmentShader = s.fragmentShader.replace('uniform float relight;', `uniform float relight; varying float vEdge; varying vec3 vAt; float hash( float x ) { return fract( sin( x * 127.1 ) * 43758.5 ); } float grain( float x ) { float i = floor( x ), f = fract( x ); return mix( hash( i ), hash( i + 1.0 ), f * f * ( 3.0 - 2.0 * f ) ); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n{ float a = atan( vAt.x, vAt.z - 0.3 ), tip = grain( a * 14.0 ) * 0.16 + grain( a * 55.0 ) * 0.09 + grain( a * 190.0 ) * 0.05; diffuseColor.a = smoothstep( 0.0, 0.05, vEdge - tip + 0.06 ); diffuseColor.rgb *= 0.8 + 0.4 * grain( a * 120.0 + vAt.y * 0.7 ); }`); }; m.customProgramCacheKey = () => 'back' + soft; }
   return m;
 }

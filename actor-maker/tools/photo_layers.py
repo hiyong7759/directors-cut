@@ -62,11 +62,12 @@ EYE=[(((382,579),(366,554),(350,539),(332,530),(312,530),(292,536),(270,548),(24
 for up_,lo_,(ex,ey,ea,eb) in EYE:
     u_=np.array(sorted(up_));l_=np.array(sorted((up_[0],*lo_,up_[-1])));xs=np.arange(W);yu=np.interp(xs,u_[:,0],u_[:,1]);yl=np.interp(xs,l_[:,0],l_[:,1]);sb=g(im,3)
     cu=sb[np.clip(yu-1,0,H-1).astype(int),xs];cl=sb[np.clip(yl+9,0,H-1).astype(int),xs];cu=cv2.GaussianBlur(cu[None],(0,0),5)[0]*.8;cl=cv2.GaussianBlur(cl[None],(0,0),9)[0]
-    Y=np.arange(H)[:,None];w_=np.clip((yl[None]-3-Y)/np.maximum(yl-yu,4)[None]*2.2-1.0,0,1)[...,None];rim=cu[None]*w_+cl[None]*(1-w_)
+    Y=np.arange(H)[:,None];w_=np.clip((yl[None]-3-Y)/np.maximum(yl-yu,4)[None]*2.2-1.0,0,1)[...,None];rim=cu[None]*w_+cl[None]*(1-w_);iris_=((np.arange(W)[None]-ex)/(ea+4))**2+((Y-ey)/(eb+4))**2<1;sh=np.where(D(iris_,5)[...,None],999,g(src,1.5));rim=np.minimum(rim,sh)
     e_=g(poly(*up_,*lo_).astype('f4'),1.2)[...,None];src=src*(1-e_)+rim*e_
     yy1,xx1=np.mgrid[:H,:W];iris=((xx1-ex)/ea)**2+((yy1-ey)/eb)**2<1.12;ring=D(iris,25)&~iris&(yy1>ey-8)
     c=fill(im,ring&(L>95));c=g(c.astype('f4'),6);m_=g(iris.astype('f4'),1.5)[...,None]*np.clip((yy1-(yu[None]+4))/10,0,1)[...,None];eye=eye*(1-m_)+np.minimum(c,175)*m_
 eye=np.where(eye>172,172+(eye-172)*.45,eye);Image.fromarray(eye.clip(0,255).astype('uint8')).save('eye.png')
+nk=cv2.erode(neckP.astype('uint8'),np.ones((25,25)))>0;Image.fromarray(smoothfill(im,nk,900).clip(0,255).astype('uint8')).save('neck.png')
 im0=im;im=src
 skin=smoothfill(im,ok);im=im0;far=np.clip(cv2.distanceTransform((~ok).astype('uint8'),2,5)/110,0,1)[...,None];md=np.median(im[600:760,600:780].reshape(-1,3),0);skin=skin*(1-far*.85)+md*far*.85
 # 머리카락 층: 얼마나 가렸는지를 밝기 차이로 잰다. 가는 가닥이 반투명하게 남는다
@@ -74,18 +75,19 @@ under=np.where((faceP|neckP|EARP|brow)[...,None],skin,fill(im,bg))
 Lu=under@np.array([.3,.59,.11],'f4');al=np.clip((Lu-L-6)/np.maximum(Lu-52,20),0,1)
 near=D(hs,41)&~cut;al=al*g(near.astype('f4'),4);al=np.where(cv2.erode(hs.astype('uint8'),np.ones((5,5),'uint8'))>0,1,al)*(~cut)
 bw=g(brow.astype('f4'),9);al=al*(1-bw*(1-np.clip((505-np.arange(H)[:,None])/80.,0,1)))
-al=np.clip((al-.08)/.88,0,1);al=g(al.astype('f4'),.8);hc=fill(im,(al>.93))
+al=al*(1-g(poly((100,600),(143,585),(147,600),(152,560),(158,625),(164,560),(170,600),(176,552),(181,590),(192,556),(212,775),(100,775)).astype('f4'),1.5));al=np.clip((al-.08)/.88,0,1);al=g(al.astype('f4'),.8);hc=fill(im,(al>.93))
 # 두 층을 겹치면 원본과 똑같아지도록, 머리카락이 옅은 자리에 남은 차이를 살 층에 돌려준다
-inside=g(cv2.erode((faceP|brow).astype('uint8'),np.ones((9,9))).astype('f4'),3);back=(src-al[...,None]*hc)/np.maximum(1-al,.12)[...,None];m_=(np.clip((.88-al)/.12,0,1)*inside)[...,None];skin=skin*(1-m_)+np.clip(back,0,255)*m_
+inside=g(cv2.erode((faceP|brow|poly((190,440),(215,300),(270,150),(400,100),(640,100),(800,300),(835,480))).astype('uint8'),np.ones((9,9))).astype('f4'),3);back=(src-al[...,None]*hc)/np.maximum(1-al,.12)[...,None];m_=(np.clip((.88-al)/.12,0,1)*inside)[...,None];skin=skin*(1-m_)+np.clip(back,0,255)*m_
+edge_=g((poly((112,566),(150,556),(172,552),(192,560),(196,748),(100,748))&~D(bg,5)).astype('f4'),1.5)[...,None];skin=skin*(1-edge_)+im*edge_ # 왼쪽 귀 앞머리는 너무 얇아서 살에 바로 그린다
 m_=np.clip((al-.5)/.2,0,1)[...,None];hc=hc*(1-m_)+np.clip((src-(1-al[...,None])*skin)/np.maximum(al,.4)[...,None],0,255)*m_
 px,py=160,260
 # 원본은 정수리와 오른쪽 끝이 잘려 있다. 가까운 머리카락을 접어 이어 붙인다
-yy,xx=np.mgrid[-py:H,-px:W+px].astype('f4');sx=np.where(xx<0,-xx,np.where(xx>1030,2060-xx,xx));sy=np.where(yy<4,4-(yy-4)*.62,yy)
+yy,xx=np.mgrid[-py:H,-px:W+px].astype('f4');sx=np.where(xx<0,-xx,np.where(xx>1012,2024-xx,xx));sy=np.where(yy<4,4-(yy-4)*.62,yy)
 rgba=cv2.remap(np.dstack([hc,al*255]).astype('f4'),sx.astype('f4'),sy.astype('f4'),1)
 A=rgba[...,3];rag=g(np.random.default_rng(3).normal(size=A.shape).astype('f4'),3);rag=rag/rag.std()
 dome=1-np.sqrt(((xx-532)/402)**2+((yy-40)/195)**2);A=np.where(yy<8,np.clip((dome+rag*.004)*60,0,1)*255,A)
-side=(xx>1024);A=np.where(side,np.clip((26*np.sqrt(np.clip(1-((yy-362)/95)**2,0,1))+1024+rag*2-xx)/3,0,1)*255*(abs(yy-362)<92),A);A=np.where(xx<6,A*(yy>150),A);A=np.where(xx<0,0,A);A=np.where((xx<36)&(yy>190)&(yy<350),0,A)
-back_=cv2.fillPoly(np.zeros(A.shape,'uint8'),[np.array([(832,790),(850,787),(893,786),(906,768),(940,742),(925,800),(905,850),(880,915),(866,925),(855,950),(832,950)])+[px,py]],1)
+side=(xx>1008);A=np.where(side,np.clip((40*np.sqrt(np.clip(1-((yy-325)/205)**2,0,1))+1006+rag*.7-xx)/3,0,1)*255*(abs(yy-325)<203),A);A=np.where(xx<6,A*(yy>150),A);A=np.where(xx<0,0,A);A=np.where((yy>110)&(yy<350),A*np.clip((xx-38)/12,0,1),A)
+back_=cv2.fillPoly(np.zeros(A.shape,'uint8'),[np.array([(832,772),(850,770),(893,770),(906,762),(940,742),(925,800),(905,850),(880,915),(866,925),(855,950),(832,950)])+[px,py]],1)
 A=np.maximum(A,g(back_.astype('f4'),1)*255);rgba[...,3]=A
 o_=rgba[py:,px:px+W];a_=o_[...,3:]/255;e=np.abs(skin*(1-a_)+o_[...,:3]*a_-im).mean(2);print('겹친 차이 이마',e[180:420,290:560].mean().round(2),e[200:270,300:360].max().round(1))
 Image.fromarray(skin.clip(0,255).astype('uint8')).save('skin.png');Image.fromarray(rgba.clip(0,255).astype('uint8')).save('hair.png')

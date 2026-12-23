@@ -67,7 +67,7 @@ if __name__=='__main__':
             def f(p):
                 e=[(cam(p*[1 if sd>0 else -1,1,1],q)-g)*w/q[5] for sd,g,w in pairs];return np.concatenate(e+[wz*(p-s)*[.05,.05,1]])
             return least_squares(f,s).x
-        a_,b_=S[7821],S[7781];cx=a_[0]+.475*(b_[0]-a_[0]);cy=(S[7774][1]*.5+S[7787][1]*.5)+.016;RR=.1672*1.2+.006
+        a_,b_=S[7821],S[7781];cx=a_[0]+.475*(b_[0]-a_[0]);cy=(S[7774][1]*.5+S[7787][1]*.5)+.016;RR=.1672*1.2+.002
         mz=(S[7774]+S[7787])/2;cz=mz[2]-np.sqrt(RR**2-(mz[0]-cx)**2-(S[7774][1]-cy)**2) if it<5 else cz;EC=np.array([cx,cy,cz]);lidset=set(up+lo)
         for v,r,l,w in P:
             s=S[v]*[1,1,1];p=solve([(1,r,w),(-1,l,w)],s,6 if abs(B[v,0])<.12 else .8)
@@ -89,6 +89,19 @@ if __name__=='__main__':
         print(it,'점',e.mean().round(1),e.max().round(1),'턱',c.mean().round(1),'돌림',np.degrees(q[:3]).round(1),q[3:].round(0))
     from asym import asym
     S,EC2=asym(S,S0,B,P,CON,cam,rot,q,O,mir,at,skin,fixed,up,lo,EC,RR,N)
+    # 목은 턱에 끌려 주름지므로 고르게 편다
+    ed_=np.r_[tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]];ed_=ed_[(ed_<N).all(1)];w_=np.clip((6.12+np.maximum(0,1.15-B[:N,2])*.55-B[:N,1])/.12,0,1)*np.clip((B[:N,1]-5.2)/.3,0,1)*(abs(B[:N,0])<1);w_[(abs(B[:N,0])>.74)&(B[:N,1]>6.65)]=0
+    for _ in range(14):
+        s_=np.zeros((N,3));c_=np.zeros(N)
+        for a_,b_ in((0,1),(1,0)): np.add.at(s_,ed_[:,a_],S[ed_[:,b_]]);np.add.at(c_,ed_[:,a_],1)
+        S[:N]+=(s_/np.maximum(c_,1)[:,None]-S[:N])*w_[:,None]*.5*(c_>0)[:,None]
+    from asym import NECK
+    for C,sg in zip(NECK,(-1,1)): # 편 만큼 가늘어진 목을 원본 윤곽 자리로 되돌린다. 높이마다 한 값으로 밀어 주름을 만들지 않는다
+        for _ in range(4):
+            U=cam(S[:N],q);nk=w_>.3;vs=np.linspace(C[0,1],C[-1,1],9);dx=[]
+            for v_ in vs: k_=nk&(abs(U[:,1]-v_)<22);dx.append(np.interp(v_,C[:,1],C[:,0])-(U[k_,0].max() if sg>0 else U[k_,0].min()) if k_.any() else 0)
+            m_=np.interp(U[:,1],vs,dx)*w_*np.clip(sg*S[:N,0]/.5,0,1)**.7;S[:N,0]+=m_/q[5]*.9
+        print('목',np.round(dx,1))
     # 눈알은 찌그러지면 안 되므로 통째로 옮기고, 눈꺼풀은 그 위에 얹는다
     marks=json.loads(json.dumps(m_['marks'])) if (m_:=rd('body')[0]) else 0
     for k,sg in(('l',1),('r',-1)):
@@ -100,7 +113,7 @@ if __name__=='__main__':
         r=np.linalg.norm(S[:N]-c,axis=1);n=np.where(r<R0*K*1.5)[0]
         for v in n:
             base=np.linalg.norm(S0[v]-c0)
-            if base>=R0*.995 and r[v]<R0*K+.008: S[v]=c+(S[v]-c)/r[v]*(R0*K+.008)
+            if base>=R0*.995 and r[v]<R0*K+.002: S[v]=c+(S[v]-c)/r[v]*(R0*K+.002)
     D=(S-P0)[:];D[np.abs(D).max(1)<1e-4]=0;D.astype('<f4').tofile('sculpt.f32')
     np.savez('S.npz',S=S,q=q,O=O);json.dump(dict(q=q.tolist(),O=O.tolist(),D=DIST),open('cam.json','w'))
     ref=np.asarray(Image.open('/tmp/claude-0/-home-user/96333a14-8119-5c5e-af52-3bee5f2c56ee/images/1.webp').convert('RGB').crop((126,447,230,572)).resize((1040,1250),3),float)/255;ref=np.where(ref<.04045,ref/12.92,((ref+.055)/1.055)**2.4)

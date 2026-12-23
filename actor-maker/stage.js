@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 export function makeStage(canvas, extra = {}) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, ...extra }); r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.92; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
-  const s = new THREE.Scene(), e = new THREE.Scene(); s.background = new THREE.Color('#b9b8c4');
+  const s = new THREE.Scene(), e = new THREE.Scene(); s.background = new THREE.Color('#a5a4b0');
   const box = (c, i, p, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(...z), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(...p); e.add(m); };
   e.background = new THREE.Color('#8f8e96'); box('#ffffff', 5, [0.8, 3, 5], [3.4, 2.4, 0.1]); box('#eef0ff', 2, [-5, 2, 2], [0.1, 3, 3]); box('#ffffff', 2.2, [0, 6, 0], [6, 0.1, 6]);
   s.environment = new THREE.PMREMGenerator(r).fromScene(e, 0.04).texture; s.environmentIntensity = 0.85;
