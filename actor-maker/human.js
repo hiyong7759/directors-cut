@@ -205,10 +205,10 @@ function skinMaterial() {
         if ( photoOn > 0.5 && facing < 0.99 && vFront.z < 0.3 ) { // 오른쪽 귀는 그림에 가장자리만 보인다. 돌려 보면 늘어난 자국이 지므로 귀의 굴곡대로 살빛을 칠한다
           vec3 n = normalize( vRestN ); float k = 0.6 + 0.46 * clamp( dot( n, vec3( -0.55, 0.3, 0.78 ) ), 0.0, 1.0 ) - 0.3 * smoothstep( 0.1, 0.8, n.x ) - 0.12 * smoothstep( 0.2, 0.9, -n.y );
           c = mix( c, vec3( 0.375, 0.277, 0.265 ) * k, smoothstep( 0.24, 0.0, vFront.z ) * smoothstep( -0.63, -0.69, vFront.x ) * smoothstep( 6.62, 6.72, vFront.y ) * smoothstep( 7.8, 7.7, vFront.y ) * ( 1.0 - smoothstep( 0.8, 0.98, facing ) ) ); }
-        if ( photoOn > 0.5 && facing < 0.8 && vFront.x > 0.3 && vFront.y > 5.9 && vFront.y < 7.9 ) { // 왼쪽 볼 뒤와 귀는 그림에서 비스듬히 보인다. 옆으로 돌려 보면 그늘과 턱선이 얼룩과 줄로 늘어나므로 걷어 낸다
+        if ( photoOn > 0.5 && facing < 0.8 && abs( vFront.x ) > 0.3 && vFront.y > 5.9 && vFront.y < 7.9 ) { // 볼 뒤와 왼쪽 귀는 그림에서 비스듬히 보인다. 옆으로 돌려 보면 그늘과 턱선이 얼룩과 줄로 늘어나므로 걷어 낸다
           vec3 n = normalize( vRestN ); float away = 1.0 - smoothstep( 0.3, 0.8, facing ), z = vFront.z, y = vFront.y, l = dot( c, vec3( 0.3, 0.59, 0.11 ) );
           float ear = smoothstep( 0.63, 0.69, vFront.x ) * smoothstep( 0.24, 0.0, z ) * smoothstep( 6.62, 6.72, y ) * smoothstep( 7.8, 7.7, y );
-          float cheek = smoothstep( 0.36, 0.56, vFront.x ) * smoothstep( 1.22, 0.92, z ) * smoothstep( -0.1, 0.05, z ) * smoothstep( 5.98, 6.3, y - 0.12 * z ) * smoothstep( 7.35, 7.1, y ) * smoothstep( 0.05, 0.12, l );
+          float cheek = ( vFront.x > 0.0 ? 1.0 : ( 1.0 - smoothstep( 0.6, 0.66, - vFront.x ) * smoothstep( 0.34, 0.2, z ) * smoothstep( 6.55, 6.68, y ) ) ) * smoothstep( 0.36, 0.56, abs( vFront.x ) ) * smoothstep( 1.22, 0.92, z ) * smoothstep( -0.1, 0.05, z ) * smoothstep( 5.98, 6.3, y - 0.12 * z ) * smoothstep( 7.35, 7.1, y ) * smoothstep( 0.05, 0.12, l );
           vec3 side = mix( vec3( 0.342, 0.259, 0.249 ), vec3( 0.412, 0.313, 0.305 ), smoothstep( 0.15, 1.05, z ) ) * mix( 0.72, 1.0, smoothstep( 6.05, 6.6, y - 0.15 * z ) );
           float k = 0.6 + 0.46 * clamp( dot( n, vec3( 0.55, 0.3, 0.78 ) ), 0.0, 1.0 ) - 0.3 * smoothstep( 0.1, 0.8, -n.x ) - 0.12 * smoothstep( 0.2, 0.9, -n.y );
           c = mix( c, side, cheek * away ); c = mix( c, vec3( 0.375, 0.277, 0.265 ) * k, ear * away ); }
@@ -286,7 +286,7 @@ function eyeMaterial(a, exact) {
         vec2 q = b.xy / size; vec3 pupil = mix( vec3( 0.0105, 0.0085, 0.0085 ), dark.rgb, smoothstep( 0.62, 0.36, length( q - vec2( 0.0, -0.12 ) ) ) ); pupil += vec3( 0.012, 0.0085, 0.007 ) * smoothstep( 0.35, 0.8, r ) * smoothstep( 0.98, 0.8, r ) * smoothstep( 0.2, -0.7, q.y ) * ( 0.6 + 0.8 * fib );
         // 흰자는 눈꺼풀 가까이에서 그늘지고 눈구석으로 갈수록 살빛이 된다. 눈꺼풀은 가운데가 높은 활 모양으로 본다
         float o = vLid.x * sign( vRest.x ), arch = 1.0 - pow( ( o - 0.05 ) / 0.84, 2.0 ), up = -0.1 + 0.37 * arch - vLid.y, low = vLid.y + 0.1 + 0.33 * arch;
-        vec3 ball = mix( vec3( 0.32, 0.205, 0.2 ), vec3( 0.56, 0.485, 0.495 ), smoothstep( 0.02, 0.24, low ) ); ball = mix( ball, vec3( 0.235, 0.155, 0.155 ), smoothstep( 0.36, 0.6, o ) ); ball = mix( ball, vec3( 0.27, 0.165, 0.16 ), smoothstep( 0.36, 0.56, -o ) );
+        vec3 ball = mix( vec3( 0.44, 0.33, 0.325 ), vec3( 0.56, 0.485, 0.495 ), smoothstep( 0.0, 0.22, low ) ); ball = mix( ball, vec3( 0.235, 0.155, 0.155 ), smoothstep( 0.36, 0.6, o ) ); ball = mix( ball, vec3( 0.27, 0.165, 0.16 ), smoothstep( 0.36, 0.56, -o ) );
         vec3 drawn = b.z > 0.0 ? mix( pupil, ball, smoothstep( 0.92 - w, 1.05 + w, r ) ) : ball; drawn *= mix( 0.03, 1.0, smoothstep( 0.0, 0.26, up - 0.07 - 0.1 * smoothstep( 0.1, 0.5, -o ) ) );
         c = mix( drawn, shot, smoothstep( 0.2, 0.9, exact ) ); }
       diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', LIT + `if ( photoOn < 0.5 ) { vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
@@ -430,7 +430,7 @@ export class Human {
     if (this.cam) { // 그림을 비추는 배우는 머리카락도 그림에서 가져온다
       const F = field(this.P, BODY.pos), map = a.photo.hair, V = volume(this.cam, F, map.image), at = ix('head'), depth = fleshDepth(this.cam, map.image, { P: this.P, tri: BODY.tri, vert: BODY.vert });
       const back = growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]); if (a.nape) { const p = back.attributes.position.array, q = Float32Array.from(p, (x) => x / M); drape(this.cam, q, a.nape); q.forEach((x, i) => { p[i] = x * M; }); } // 목을 옮긴 만큼 뒷머리도 옮겨야 목이 뚫고 나오지 않는다
-      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true))]; this.shell[3].renderOrder = 6; return;
+      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing, F.C)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true, this.body.material.userData.u.facing, F.C))]; this.shell[3].renderOrder = 6; return;
     }
     const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks); [this.hair, this.hairSoft] = put(g, (soft) => hairMaterial(a.hairColor, soft, seeded(5)));
   }
