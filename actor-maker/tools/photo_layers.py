@@ -67,7 +67,7 @@ for up_,lo_,(ex,ey,ea,eb) in EYE:
     yy1,xx1=np.mgrid[:H,:W];iris=((xx1-ex)/ea)**2+((yy1-ey)/eb)**2<1.12;ring=D(iris,25)&~iris&(yy1>ey-8)
     c=fill(im,ring&(L>95));c=g(c.astype('f4'),6);m_=g(iris.astype('f4'),1.5)[...,None]*np.clip((yy1-(yu[None]+4))/10,0,1)[...,None];eye=eye*(1-m_)+np.minimum(c,175)*m_
 eye=np.where(eye>172,172+(eye-172)*.45,eye);Image.fromarray(eye.clip(0,255).astype('uint8')).save('eye.png')
-nk=cv2.erode(neckP.astype('uint8'),np.ones((25,25)))>0;Image.fromarray(smoothfill(im,nk,900).clip(0,255).astype('uint8')).save('neck.png')
+nk=((cv2.erode(neckP.astype('uint8'),np.ones((9,9)))>0)|(np.where(np.arange(W)[None]>640,D(neckP,61),D(neckP,19))&faceP&(cv2.erode((faceP|neckP).astype('uint8'),np.ones((9,9)))>0)))&(np.arange(H)[:,None]<1226);nk0=cv2.erode(neckP.astype('uint8'),np.ones((25,25)))>0;Image.fromarray(np.where(cv2.dilate(neckP.astype('uint8'),np.ones((3,3)))[...,None]>0,smoothfill(im,nk,900),smoothfill(im,nk,900)).clip(0,255).astype('uint8')).save('neck.png')
 im0=im;im=src
 skin=smoothfill(im,ok);im=im0;far=np.clip(cv2.distanceTransform((~ok).astype('uint8'),2,5)/110,0,1)[...,None];md=np.median(im[600:760,600:780].reshape(-1,3),0);skin=skin*(1-far*.85)+md*far*.85
 # 머리카락 층: 얼마나 가렸는지를 밝기 차이로 잰다. 가는 가닥이 반투명하게 남는다
@@ -77,8 +77,9 @@ near=D(hs,41)&~cut;al=al*g(near.astype('f4'),4);al=np.where(cv2.erode(hs.astype(
 bw=g(brow.astype('f4'),9);al=al*(1-bw*(1-np.clip((505-np.arange(H)[:,None])/80.,0,1)))
 al=al*(1-g(poly((100,600),(143,585),(147,600),(152,560),(158,625),(164,560),(170,600),(176,552),(181,590),(192,556),(212,775),(100,775)).astype('f4'),1.5));al=np.clip((al-.08)/.88,0,1);al=g(al.astype('f4'),.8);hc=fill(im,(al>.93))
 # 두 층을 겹치면 원본과 똑같아지도록, 머리카락이 옅은 자리에 남은 차이를 살 층에 돌려준다
+sb_=cv2.GaussianBlur(im,(0,0),6)[:,826:827];sm_=g((poly((836,520),(925,520),(905,740),(845,790),(836,790))&~EARP).astype('f4'),4)[...,None];skin=skin*(1-sm_)+sb_*sm_
 inside=g(cv2.erode((faceP|brow|poly((190,440),(215,300),(270,150),(400,100),(640,100),(800,300),(835,480))).astype('uint8'),np.ones((9,9))).astype('f4'),3);back=(src-al[...,None]*hc)/np.maximum(1-al,.12)[...,None];m_=(np.clip((.88-al)/.12,0,1)*inside)[...,None];skin=skin*(1-m_)+np.clip(back,0,255)*m_
-edge_=g((poly((112,566),(150,556),(172,552),(192,560),(196,748),(100,748))&~D(bg,5)).astype('f4'),1.5)[...,None];skin=skin*(1-edge_)+im*edge_ # 왼쪽 귀 앞머리는 너무 얇아서 살에 바로 그린다
+edge_=g((poly((100,540),(150,535),(172,535),(192,540),(200,790),(100,790))&~D(bg,5)).astype('f4'),1.5)[...,None];n_=np.asarray(Image.open('neck.png')).astype('f4');lw=g(poly((0,440),(260,440),(230,840),(0,840)).astype('f4'),8)[...,None];n_=n_*(1-lw)+skin*lw;Image.fromarray((n_*(1-edge_)+im*edge_).clip(0,255).astype('uint8')).save('neck.png') # 왼쪽 귀 앞머리는 너무 얇아서 살에 바로 그린다
 m_=np.clip((al-.5)/.2,0,1)[...,None];hc=hc*(1-m_)+np.clip((src-(1-al[...,None])*skin)/np.maximum(al,.4)[...,None],0,255)*m_
 px,py=160,260
 # 원본은 정수리와 오른쪽 끝이 잘려 있다. 가까운 머리카락을 접어 이어 붙인다
