@@ -46,7 +46,7 @@ if __name__=='__main__':
     add(11753,(550,770),(372,770));add(5054,(451,742),(451,742),.6);add(316,(450,804),(450,804));add(7095,(499,781),(405,782));add(133,(462,565),(462,565),.3)
     add(near(.32,7.46,1.42),(645,473),(300,466));add(near(.14,7.455,1.45),(545,482),(388,480),.7)
     for x,y,z,r,l in((.075,7.17,1.55,(489,640),(432,640)),(.08,7.03,1.6,(492,700),(424,700)),(.1,6.93,1.62,(496,745),(410,745))): v=near(x,y,z);print('콧대',v,B[v].round(3));add(v,r,l,.6)
-    q=np.array([0,.2,0,480,700,480.]);S0=S0.copy();g=np.exp(-((B[:,0]/.11)**2))*np.where(B[:,2]>1.35,1,0);S0[:,2]+=g*(.0*np.exp(-((B[:,1]-6.95)/.13)**2)+.045*np.exp(-((B[:,1]-7.2)/.16)**2));S=S0.copy();fixed=[i for i in range(N) if B[i,1]<5.55 and i%9==0]+[i for i in range(N) if (B[i,2]<.0 and B[i,1]>5.5) and i%25==0]+[i for i in range(N) if B[i,1]>7.95 and B[i,2]>0 and i%12==0]
+    q=np.array([0,.2,0,480,700,480.]);S0=S0.copy();g=np.exp(-((B[:,0]/.11)**2))*np.where(B[:,2]>1.35,1,0);S0[:,2]+=g*(.0*np.exp(-((B[:,1]-6.95)/.13)**2)+.03*np.exp(-((B[:,1]-7.2)/.16)**2));S=S0.copy();fixed=[i for i in range(N) if B[i,1]<5.55 and i%9==0]+[i for i in range(N) if (B[i,2]<.0 and B[i,1]>5.5) and i%25==0]+[i for i in range(N) if B[i,1]>7.95 and B[i,2]>0 and i%12==0]
     ear=(abs(B[:N,0])>.72)&(B[:N,1]<7.6)&(B[:N,1]>6.75)&(B[:N,2]<.6)
     skin=[i for i in range(N) if B[i,2]>-.1 and not ear[i] and B[i,1]<7.7 and B[i,1]>6.1+max(0,1.15-B[i,2])*.55]
     skin=np.array(skin);nrm=lambda c:np.stack([np.gradient(c[:,1]),-np.gradient(c[:,0])],-1)
@@ -99,6 +99,8 @@ if __name__=='__main__':
         for v in n:
             base=np.linalg.norm(S0[v]-c0)
             if base>=R0*.995 and r[v]<R0*K+.008: S[v]=c+(S[v]-c)/r[v]*(R0*K+.008)
+    st=lambda a,b,v:(lambda q:q*q*(3-2*q))(np.clip((v-a)/(b-a),0,1));S=S.copy();S[:13380,1]+=.02*(st(1.54,1.64,B[:,2])*st(.15,.03,np.abs(B[:,0]))*st(6.78,6.86,B[:,1])*st(7.4,6.9,B[:,1]))[:13380]
+    S[:13380,2]+=(.02*np.exp(-((B[:,1]-6.875)/.045)**2-(B[:,0]/.065)**2)*st(1.55,1.62,B[:,2]))[:13380]
     D=(S-P0)[:];D[np.abs(D).max(1)<1e-4]=0;D.astype('<f4').tofile('sculpt.f32')
     np.savez('S.npz',S=S,q=q,O=O);json.dump(dict(q=q.tolist(),O=O.tolist(),D=DIST),open('cam.json','w'))
     ref=np.asarray(Image.open('/tmp/claude-0/-home-user/96333a14-8119-5c5e-af52-3bee5f2c56ee/images/1.webp').convert('RGB').crop((126,447,230,572)).resize((1040,1250),3),float)/255;ref=np.where(ref<.04045,ref/12.92,((ref+.055)/1.055)**2.4)
@@ -120,7 +122,7 @@ if __name__=='__main__':
     cheek=(X>.25)&(X<.45)&(Y>6.85)&(Y<7.05)&ok;mean=np.median(c[cheek],0);print('볼 색',mean)
     sm=lambda a,b,v:(lambda t:t*t*(3-2*t))(np.clip((v-a)/(b-a),0,1))
     m_=ok*sm(7.42,7.34,Y)*sm(.62,.5,X+np.maximum(0,6.7-Y)*.35)*sm(6.14,6.24,Y);m_=gaussian_filter(m_.astype(float),3)
-    t_=np.clip(c/mean,0,2);lum=t_@[.3,.5,.2];lipz=gaussian_filter(((X<.3)&(Y>6.46)&(Y<6.73)).astype(float),6)[...,None];t_=np.where(1,lum[...,None]**(.42+.43*lipz)*(t_/np.maximum(lum[...,None],.02))**(.6+.4*lipz),0);t_=np.minimum(t_,1.04);t_=1+(t_-1)*m_[...,None];np.save('tint.npy',t_);Image.fromarray((np.clip(t_/2,0,1)**(1/2.2)*255).astype('uint8')[::-1]).save('tint.png')
+    t_=np.clip(c/mean,0,2);lum=t_@[.3,.5,.2];lipz=gaussian_filter(((X<.3)&(Y>6.46)&(Y<6.73)).astype(float),6)[...,None];t_=np.where(1,lum[...,None]**(.28+.57*lipz)*(t_/np.maximum(lum[...,None],.02))**(.22+.78*np.maximum(lipz,gaussian_filter(((X>.12)&(X<.52)&(Y>7.17)&(Y<7.4)|(X<.2)&(Y>6.76)&(Y<6.93)).astype(float),6)[...,None]*.8)),0);t_=np.minimum(t_,1.04);t_=1+(t_-1)*m_[...,None];np.save('tint.npy',t_);Image.fromarray((np.clip(t_/2,0,1)**(1/2.2)*255).astype('uint8')[::-1]).save('tint.png')
     from PIL import ImageDraw
     ref=Image.open('/tmp/claude-0/-home-user/96333a14-8119-5c5e-af52-3bee5f2c56ee/images/1.webp').convert('RGB').crop((126,447,230,572)).resize((1040,1250),3)
     o=Image.new('RGB',(2080,1250));o.paste(ref,(0,0));d=ImageDraw.Draw(o)

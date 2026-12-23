@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 
 const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clampTo = (v, m) => Math.min(m - 0.001, Math.max(0, v));
 const mix = (a, b, t) => a + (b - a) * t;
 
 // 머리가 나는 자리. 좌표는 기본 얼굴 기준이고 1이 10cm다
-const line = [[6.9, 0.56], [7.2, 0.62], [7.45, 0.74], [7.7, 0.93], [7.86, 1.08], [7.98, 1.3]];
-const edge = (y) => { if (y >= 7.98) return 9; for (let i = 1; i < line.length; i++) if (y <= line[i][0]) return mix(line[i - 1][1], line[i][1], Math.max(0, (y - line[i - 1][0]) / (line[i][0] - line[i - 1][0]))); return 9; };
+const line = [[6.9, 0.56], [7.2, 0.62], [7.45, 0.74], [7.74, 0.9], [7.93, 1.02], [8.07, 1.3]];
+const edge = (y) => { if (y >= 8.07) return 9; for (let i = 1; i < line.length; i++) if (y <= line[i][0]) return mix(line[i - 1][1], line[i][1], Math.max(0, (y - line[i - 1][0]) / (line[i][0] - line[i - 1][0]))); return 9; };
 export function scalp(x, y, z) {
   const a = Math.abs(x); if (y < 6.45) return 0;
   if (a > 0.76 && y < 7.52 && z > -0.2) return 0; // 귀
@@ -87,7 +88,7 @@ export function growHair(P, body, style, seedFn, bones, traced) {
       const s = i / SEG, dy = p[1] - C[1]; d[1] -= fall * ds * (0.55 + s * 1.6); d[0] += bend * ds;
       if (S.long && dy < -0.8 && !bang) { const want = toFront ? [Math.sign(p[0] || sx) * 0.74, 1.15] : [Math.sign(p[0] || sx) * 0.5, -1.1], k = 0.75 * ds; d[0] += (want[0] - p[0]) * k; d[2] += (want[1] + F.zc - p[2]) * k; }
       l = Math.hypot(...d); d = d.map((v) => v / l); const was = p.slice(); for (let k = 0; k < 3; k++) p[k] += d[k] * ds;
-      const gapTo = (0.03 + layer * lift * (S.long ? 1 : mix(0.4, 1, smooth(C[1] - 0.1, C[1] + 0.7, p[1])))) * smooth(0, 0.35, s) + 0.012; push(p, gapTo);
+      const gapTo = (0.03 + layer * lift * (S.long ? 1 : mix(0.35, traced ? 1.4 : 1, smooth(C[1] + (traced ? 0.25 : -0.1), C[1] + 0.8, p[1])))) * smooth(0, 0.35, s) + 0.012; push(p, gapTo);
       // 머리통에서 너무 뜬 올은 다시 당겨 붙인다
       if (!bang && p[1] > C[1] - 1.05 && (S.long || p[2] < C[2] + 0.75 || p[1] > C[1] + 0.45)) { const D = Math.hypot(p[0], p[1] - C[1], p[2] - C[2]), R = F.head(...p) + gapTo + 0.02; if (D > R) { const k = 1 - (1 - R / D) * 0.4; p[0] *= k; p[1] = C[1] + (p[1] - C[1]) * k; p[2] = C[2] + (p[2] - C[2]) * k; } }
       // 긴 머리는 볼 옆으로 흐르고, 짧은 앞머리는 가르마 양쪽으로 갈라진다
@@ -102,23 +103,35 @@ export function growHair(P, body, style, seedFn, bones, traced) {
     return path;
   };
 
-  const cards = [], guides = []; const add = (path, w, shade, col) => cards.push({ path, w, shade, col });
+  const cards = [], guides = []; const add = (path, w, shade, col, puff, root) => cards.push({ path, w, shade, col, puff, root });
   // 앞머리는 따라 그린 가닥 사이를 메워 만들고, 안 보이는 뒷머리만 규칙으로 키운다
-  if (traced) for (const set of [traced.right, traced.left]) for (let i = 0; i < 165; i++) {
-    let a = r() * (set.length - 1); if (a < 1) a = r(); else if (a < 3.4) { if (r() < 0.55) continue; a = Math.max(1, Math.round(a * 2) / 2 + (r() - 0.5) * 0.12); }
-    const k = Math.min(set.length - 2, Math.floor(a)), f = a - k, deep = r(), ph = r() * 6.28, sw = (r() - 0.5) * (a < 3.4 ? 0.05 : 0.1), cut = a < 3.4 ? 0.88 + r() * 0.12 : 0.8 + r() * 0.24, path = [];
-    for (let j = 0; j <= SEG; j++) {
-      const s = j / SEG, w = Math.min(1, s * cut) * (set[0].length - 1), b = Math.min(set[0].length - 2, Math.floor(w)), g = w - b, at = (l, c) => mix(set[l][b][c], set[l][b + 1][c], g), v = [0, 1, 2, 3].map((c) => mix(at(k, c), at(k + 1, c), f)), l = Math.hypot(v[0], v[1], v[2]), d = [v[0] / l, v[1] / l, v[2] / l];
-      const R = F.head(C[0] + d[0], C[1] + d[1], C[2] + d[2]) + Math.max(0.02, v[3] * mix(1, 0.45 + 0.65 * deep, smooth(0, 0.3, s))), p = [C[0] + d[0] * R, C[1] + d[1] * R, C[2] + d[2] * R]; p[0] += Math.sin(ph + s * 5) * 0.03 * s + sw * s; p[1] += Math.cos(ph + s * 4) * 0.02 * s; path.push(p);
+  if (traced) for (const set of [traced.right, traced.left]) {
+    const last = set.length - 1, tips = [0.4, 1, 1.75, 2.5, 3.1]; for (let a = 3.6; a < last; a += 0.3 + r() * 0.14) tips.push(a); // 끝은 몇 갈래로 모이고 뿌리 쪽은 고르게 퍼진다
+    const at = (l, b, g, c) => mix(set[l][b][c], set[l][b + 1][c], g), spot = (a, w) => { const k = Math.min(last - 1, Math.floor(a)), b = Math.min(set[0].length - 2, Math.floor(w)); return [0, 1, 2, 3].map((c) => mix(at(k, b, w - b, c), at(k + 1, b, w - b, c), a - k)); };
+    tips.forEach((tip, n) => {
+      const next = tips[n + 1] ?? last, prev = tips[n - 1] ?? 0, many = tip < 3.4 ? 5 : 11, tone = 0.6 + r() * 1.0, reach = tip < 3.4 ? 0.9 + r() * 0.1 : 0.92 + r() * 0.12, bow = (r() - 0.5) * 0.1;
+      for (let i = 0; i < many; i++) {
+        const from = mix((prev + tip) / 2, (next + tip) / 2, r()), deep = r(), ph = r() * 6.28, cut = reach * (tip < 3.4 ? 0.97 + r() * 0.03 : 0.9 + r() * 0.1), way = tip + (r() - 0.5) * (tip < 3.4 ? 0.1 : 0.2), path = [];
+        for (let j = 0; j <= SEG; j++) {
+          const s = j / SEG, w = Math.min(1, s * cut) * (set[0].length - 1), v = spot(clampTo(mix(from, way, smooth(0.25, 1, s)), last), w), l = Math.hypot(v[0], v[1], v[2]), d = [v[0] / l, v[1] / l, v[2] / l];
+          const R = F.head(C[0] + d[0], C[1] + d[1], C[2] + d[2]) + Math.max(mix(0.02, 0.08, smooth(0.8, 0.97, d[1])), Math.min(v[3], mix(0.55, 0.22, smooth(0.62, 1, d[1]))) * mix(1, 0.4 + 0.7 * deep, smooth(0, 0.3, s) * (1 - 0.6 * smooth(0.7, 1, s)))), p = [C[0] + d[0] * R, C[1] + d[1] * R, C[2] + d[2] * R]; p[0] += bow * Math.sin(Math.PI * s) + Math.sin(ph + s * 5) * 0.018 * s; path.push(p);
+        }
+        guides.push({ traced: 1, thin: tip < 3.4, tone: tone * (0.85 + r() * 0.3), path });
+      }
+    });
+    // 이마 경계에서 올라가다 넘어가는 머리. 없으면 이마 위에 맨살이 띠처럼 보인다
+    const sgn = set === traced.right ? -1 : 1; for (let i = 0, n = 0; n < 60 && i < 9000; i++) {
+      const o = root(); if (o.b[2] < 0.7 || (o.b[0] - S.part) * sgn < 0 || o.b[1] > 8.2 || scalp(...o.b) > 0.97) continue; n++; const a = clampTo(0.4 + Math.abs(o.b[0] - S.part) * 6 + r() * 1.2, last), nx = [o.p[0], o.p[1] - C[1], o.p[2] - C[2]], nl = Math.hypot(...nx), path = [], rise = 0.2 + r() * 0.12, end = 0.6 + r() * 0.35;
+      for (let j = 0; j <= SEG; j++) { const s = j / SEG, w = mix(0.16, end, s) * (set[0].length - 1), v = spot(a, w), l = Math.hypot(v[0], v[1], v[2]), d = [v[0] / l, v[1] / l, v[2] / l], R = F.head(C[0] + d[0], C[1] + d[1], C[2] + d[2]) + v[3] * 0.7, h = smooth(0.02, 0.5, s), up = Math.min(1, s * 3.5); path.push([0, 1, 2].map((c) => mix(o.p[c] + nx[c] / nl * (0.015 + 0.06 * up) + (c === 1 ? rise * up : 0), C[c] + d[c] * R, h))); }
+      guides.push({ traced: 1, thin: 1, few: 1, tone: 0.6 + r() * 0.5, path });
     }
-    guides.push({ traced: 1, thin: a < 3.4, path });
   }
   for (let i = 0; i < S.locks; i++) { let o = root(); if (traced) while (o.b[2] > 0.42) o = root(); guides.push({ o, path: march(o) }); }
-  if (traced) for (const g of guides) if (g.traced) for (let i = 0; i < (g.thin ? 9 : 15); i++) {
-    const wide = (g.thin ? 0.055 : 0.13), o = [r() - 0.5, r() - 0.5, r() - 0.5].map((v) => v * 2 * wide), end = [r() - 0.5, r() - 0.5, r() - 0.5].map((v) => v * (r() < 0.1 ? 0.14 : g.thin ? 0.025 : 0.05)), cut = 0.8 + r() * 0.2, n = SEG;
-    add(g.path.map((_, k) => { const x = k * cut, a = Math.floor(x), f = x - a, s = k / n, b = Math.min(n, a + 1), q = [0, 1, 2].map((c) => mix(g.path[a][c], g.path[b][c], f) + o[c] * Math.sin(Math.PI * Math.min(1, 0.12 + s * 0.88)) + end[c] * s); push(q, 0.015); return q; }), (g.thin ? 0.075 : 0.11) * (0.5 + r() * 0.8), 0.55 + r() ** 2 * 1.1, Math.floor(r() * 4));
+  if (traced) for (const g of guides) if (g.traced) for (let i = 0; i < (g.few ? 5 : g.thin ? 10 : 16); i++) {
+    const wide = g.few ? 0.05 : g.thin ? 0.05 : 0.1, fly = r() < 0.05, o = [r() - 0.5, r() - 0.5, r() - 0.5].map((v) => v * 2 * wide), end = [r() - 0.5, r() - 0.5, r() - 0.5].map((v) => v * (fly ? 0.25 : g.thin ? 0.02 : 0.045)), cut = 0.86 + 0.14 * r() ** 0.6, n = SEG;
+    add(g.path.map((_, k) => { const x = k * cut, a = Math.floor(x), f = x - a, s = k / n, b = Math.min(n, a + 1), q = [0, 1, 2].map((c) => mix(g.path[a][c], g.path[b][c], f) + o[c] * Math.sin(Math.PI * Math.min(1, 0.12 + s * 0.88)) + end[c] * s * s); push(q, 0.015); return q; }), fly ? 0.025 : (g.thin ? 0.05 : 0.075) * (0.6 + r() * 0.7), g.tone * (0.88 + r() * 0.24), g.few ? 2 : Math.floor(r() * 4), o, g.few);
   }
-  for (const g of guides) add(g.path, S.long ? 0.3 : 0.2, 0.95 + r() * 0.1, Math.floor(r() * 2));
+  for (const g of guides) if (!g.traced) add(g.path, S.long ? 0.3 : 0.2, 0.95 + r() * 0.1, Math.floor(r() * 2));
   for (let i = 0; i < S.locks * S.per; i++) {
     let o = root(); if (traced) while (o.b[2] > 0.42) o = root(); let best = null, bd = 9; for (const g of guides) { if (g.traced) continue; const same = !S.long || (g.o.b[0] - S.part) * (o.b[0] - S.part) > 0 || o.b[2] < -0.1 ? 0 : 1, d = Math.hypot(g.o.b[0] - o.b[0], g.o.b[1] - o.b[1], g.o.b[2] - o.b[2]) + same; if (d < bd) { bd = d; best = g; } }
     const off = o.p.map((v, k) => v - best.o.p[k]), tight = S.long ? 0.35 + r() * 0.4 : r() < 0.12 ? 0.2 : 0.72 + r() * 0.24, j = [r() - 0.5, r() - 0.5, r() - 0.5].map((v) => v * (S.long ? 0.16 : 0.09)), cut = 0.82 + r() * 0.18, n = best.path.length - 1;
@@ -129,13 +142,15 @@ export function growHair(P, body, style, seedFn, bones, traced) {
   // 이마 경계의 잔머리
   for (let i = 0, k = 0; k < 160 && i < 9000; i++) { const o = root(); if (traced || o.b[2] < 0.62 || scalp(...o.b) > 0.85) continue; k++; const p = march(o), q = p.map((_, j) => { const f = j * (S.long ? 0.3 : 0.55), a = Math.floor(f); return [0, 1, 2].map((c) => mix(p[a][c], p[Math.min(p.length - 1, a + 1)][c], f - a)); }); add(q, 0.06, 1, 3); }
 
+  // 목 옆으로 삐져나온 다발은 버린다
+  if (!S.long) for (let i = cards.length - 1; i >= 0; i--) if (cards[i].path.some((p) => p[1] < C[1] - 0.8 && Math.abs(p[0]) > 0.7)) cards.splice(i, 1);
   const n = cards.length * (SEG + 1) * 2, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), tan = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = new Uint32Array(cards.length * SEG * 6);
   const hb = bones.head, nb = bones.neck, sb = bones.spine, neckY = C[1] - 1.35; let v = 0, q = 0;
   for (const c of cards) {
     const { path } = c, tilt = (r() - 0.5) * 0.7, flip = r() < 0.5;
     for (let i = 0; i <= SEG; i++, v += 2) {
       const p = path[i], a = path[Math.max(0, i - 1)], b = path[Math.min(SEG, i + 1)], s = i / SEG, t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), low = p[1] < C[1] - 0.9, o = new THREE.Vector3(p[0], low ? 0.15 : p[1] - C[1], p[2] - (low ? F.zc : C[2])).normalize();
-      const side = new THREE.Vector3().crossVectors(t, o).normalize().applyAxisAngle(t, tilt), N = o.clone().addScaledVector(t, -o.dot(t)).normalize(), w = c.w * 0.5 * (0.55 + 0.45 * smooth(0, 0.15, s)) * (1 - 0.8 * smooth(0.45, 1, s)), dark = c.shade * mix(0.72, 1, smooth(0, 0.3, s));
+      const side = new THREE.Vector3().crossVectors(t, o).normalize().applyAxisAngle(t, tilt), N = o.clone().add(c.puff ? new THREE.Vector3(...c.puff).multiplyScalar(5) : new THREE.Vector3()), _ = N.addScaledVector(t, -N.dot(t)).normalize(), w = c.w * 0.5 * (c.root ? 0.1 + 0.9 * smooth(0, 0.45, s) : 0.55 + 0.45 * smooth(0, 0.15, s)) * (1 - 0.8 * smooth(0.45, 1, s)), dark = c.shade * mix(0.72, 1, smooth(0, 0.3, s));
       const fall = smooth(neckY + 0.3, neckY - 1.1, p[1]);
       for (let k = 0; k < 2; k++) { const g = v + k, d = k ? 1 : -1; pos.set([(p[0] + side.x * w * d) * 0.1, (p[1] + side.y * w * d) * 0.1, (p[2] + side.z * w * d) * 0.1], g * 3); nor.set([N.x + side.x * d * 0.15, N.y + side.y * d * 0.15, N.z + side.z * d * 0.15], g * 3); tan.set([t.x, t.y, t.z], g * 3); uv.set([(c.col + (k === +flip ? 0.03 : 0.97)) / 4, s], g * 2); col.set([dark, dark, dark], g * 3); si.set([hb, nb, sb, 0], g * 4); sw.set([Math.round((1 - fall) * 255), Math.round(fall * 90), Math.round(fall * 165), 0], g * 4); }
       if (i < SEG) { idx.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], q); q += 6; }
@@ -149,11 +164,11 @@ let sheet;
 export function strandSheet(rand) {
   if (sheet) return sheet; const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const x = c.getContext('2d');
   for (let k = 0; k < 4; k++) { const n = [150, 105, 46, 22][k]; for (let i = 0; i < n; i++) {
-    const u = 0.5 + (rand() - 0.5) * 0.9, a = (k + u) * 256, len = 1024 * (0.6 + 0.4 * rand() ** 0.6), b = 110 + rand() * 145 | 0, mid = (k + 0.5) * 256; x.strokeStyle = `rgb(${b},${b},${b})`; x.lineWidth = 2.2 + rand() * 3.6;
+    const u = 0.5 + (rand() - 0.5) * 0.9, a = (k + u) * 256, len = 1024 * (0.6 + 0.4 * rand() ** 0.6), b = 45 + 210 * rand() ** 1.5 | 0, mid = (k + 0.5) * 256; x.strokeStyle = `rgb(${b},${b},${b})`; x.lineWidth = 2.2 + rand() * 3.6;
     const way = rand() * 6, am = rand() * 10; const w0 = x.lineWidth, spot = (s) => [mix(a, mid + (a - mid) * 0.72, s) + Math.sin(way + s * 4) * am * s, s * len]; for (let j = Math.floor(rand() * 2.4); j < 24; j++) { x.lineWidth = w0 * (j > 14 ? 1 - (j - 14) * 0.08 : 1); x.beginPath(); x.moveTo(...spot(j / 24)); x.lineTo(...spot((j + 1.1) / 24)); x.stroke(); }
   } }
   // 올 사이 빈자리도 중간 밝기로 채워 두어야 멀리서 검은 테가 안 생긴다
-  const im = x.getImageData(0, 0, 1024, 1024); for (let i = 0; i < im.data.length; i += 4) if (im.data[i + 3] < 40) im.data[i] = im.data[i + 1] = im.data[i + 2] = 150; 
+  const im = x.getImageData(0, 0, 1024, 1024); for (let i = 0; i < im.data.length; i += 4) if (im.data[i + 3] < 40) im.data[i] = im.data[i + 1] = im.data[i + 2] = 95; 
   sheet = new THREE.DataTexture(new Uint8Array(im.data.buffer), 1024, 1024); sheet.flipY = false; sheet.colorSpace = THREE.SRGBColorSpace; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.magFilter = THREE.LinearFilter; sheet.generateMipmaps = true; sheet.anisotropy = 8; sheet.needsUpdate = true; return sheet;
 }
 /** 머릿결은 올을 따라 길게 빛난다. 둥근 표면용 광택을 올 방향 광택으로 바꾼다 */
@@ -165,7 +180,7 @@ export function hairMaterial(color, soft, rand) {
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `
         vec3 H = normalize( directLight.direction + geometryViewDir ), T1 = normalize( normalize( vStrand ) + geometryNormal * 0.12 ), T2 = normalize( normalize( vStrand ) - geometryNormal * 0.1 );
         float a1 = dot( T1, H ), a2 = dot( T2, H ), up = smoothstep( -0.7, 0.7, dot( geometryNormal, directLight.direction ) );
-        reflectedLight.directSpecular += directLight.color * up * ( 0.05 * pow( max( 0.0, 1.0 - a1 * a1 ), 50.0 ) * ( 0.4 + 6.0 * material.diffuseColor.r ) + material.diffuseColor * ( 0.55 * pow( max( 0.0, 1.0 - a2 * a2 ), 8.0 ) + 0.9 * pow( max( 0.0, 1.0 - a2 * a2 ), 1.5 ) ) );`).replace('reflectedLight.directDiffuse += irradiance *', 'reflectedLight.directDiffuse += directLight.color * ( 0.55 + 0.45 * dot( geometryNormal, directLight.direction ) ) *'));
+        reflectedLight.directSpecular += directLight.color * up * ( 0.05 * pow( max( 0.0, 1.0 - a1 * a1 ), 50.0 ) * ( 0.4 + 6.0 * material.diffuseColor.r ) + material.diffuseColor * ( 0.55 * pow( max( 0.0, 1.0 - a2 * a2 ), 8.0 ) + 1.0 * ( 1.0 - 0.45 * a2 * a2 ) ) );`).replace('reflectedLight.directDiffuse += irradiance *', 'reflectedLight.directDiffuse += directLight.color * ( 0.55 + 0.45 * dot( geometryNormal, directLight.direction ) ) *'));
   };
   return m;
 }

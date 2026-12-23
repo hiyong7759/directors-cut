@@ -30,12 +30,12 @@ export function drawFace(canvas, a, lids, rand) {
     if (a.browStyle) {
       const B = { 일자: [[0.13, 7.465], [0.3, 7.475], [0.44, 7.47], [0.57, 7.43]], 둥근: [[0.125, 7.45], [0.29, 7.515], [0.46, 7.515], [0.61, 7.42]], 각진: [[0.12, 7.43], [0.32, 7.505], [0.47, 7.54], [0.64, 7.43]] }[a.browStyle], at = (t) => { const k = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3]; return [0, 1].map((q) => B.reduce((v, p, i) => v + p[q] * k[i], 0)); };
       const thick = 0.075 * a.browThick, under = Array.from({ length: 12 }, (_, i) => at(0.04 + i / 11 * 0.92).map((v, q) => (q ? v : v * s)));
-      for (let i = 0; i < 11; i++) stroke([under[i], under[i + 1]], thick * (0.75 + 0.35 * Math.sin(i / 11 * 2.4)) * (i > 7 ? 1 - (i - 7) * 0.2 : 1), brow, 0.3 * a.browDark, 0.02);
+      for (let i = 0; i < 11; i++) stroke([under[i], under[i + 1]], thick * (0.75 + 0.35 * Math.sin(i / 11 * 2.4)) * (i > 7 ? 1 - (i - 7) * 0.2 : 1), brow, Math.min(0.9, 0.34 * a.browDark), 0.017);
       for (let i = 0; i < 210; i++) { const t = rand() ** 0.9, [x, y] = at(t), w = thick * (0.45 + 0.5 * Math.sin(Math.min(1, t * 1.25) * 2.2)) * (t > 0.7 ? 1 - (t - 0.7) * 2.4 : 1), o = rand() - 0.5, len = 0.05 + rand() * 0.03, tilt = 1.15 * (1 - t) ** 1.6 - o * 1.1 - t * 0.25; const p = [x, y + o * w], q = [x + Math.cos(tilt) * len, p[1] + Math.sin(tilt) * len * 0.55]; stroke([[p[0] * s, p[1]], [q[0] * s, q[1]]], 0.0052, brow, Math.min(1, (0.2 + rand() * 0.3) * a.browDark), 0.0015); }
     }
     for (let i = 0; i < 110 * a.freckle; i++) spot(s * rand() * 0.6, 7.02 + (rand() - 0.5) * 0.36, 0.012, 0.011, '#8f5a40', 0.25 + rand() * 0.4);
   }
   // 입술 사이 그늘과 입가
-  stroke([[-0.26, 6.6], [-0.12, 6.618], [0, 6.607], [0.12, 6.618], [0.26, 6.6]], 0.03, '#3f1a1c', 0.8, 0.009); for (const s of [-1, 1]) spot(s * 0.275, 6.6, 0.03, 0.025, '#7b4c48', 0.3); spot(0, 6.455, 0.15, 0.045, '#8a5a54', 0.32);
+  stroke([[-0.26, 6.6], [-0.12, 6.618], [0, 6.607], [0.12, 6.618], [0.26, 6.6]], 0.03, '#3f1a1c', 0.8, 0.009); for (const s of [-1, 1]) spot(s * 0.275, 6.6, 0.03, 0.025, '#7b4c48', 0.3); for (const s of [-1, 1]) spot(s * 0.08, 6.843, 0.034, 0.02, '#2a1413', 1, s * 0.3); spot(0, 6.455, 0.15, 0.045, '#8a5a54', 0.32);
   c.filter = 'none'; c.globalAlpha = 1;
 }

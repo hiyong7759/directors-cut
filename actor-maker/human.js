@@ -71,6 +71,8 @@ export async function shapeOf(a) {
   parts.forEach(([, w], k) => { for (const [m, mw] of three(a.muscle)) for (const [f, fw] of three(a.fat)) add(Q2, sets[k], `${m}-${f}-${side}`, w * mw * fw); });
   const t = clamp((a.cm - now) / (tallOf(Q2) - now)); for (let i = 0; i < P.length; i++) P[i] += (Q2[i] - P[i]) * t;
   const size = a.cm / tallOf(P); for (let i = 0; i < P.length; i++) P[i] *= size;
+  // 원본 자료는 윗니가 입술 뒤로 숨고 아랫니가 앞에 보인다. 웃을 때 윗니가 보이게 내린다
+  for (let i = 15060; i < 15128; i++) { P[i * 3 + 1] -= 0.045; P[i * 3 + 2] -= 0.03; } for (let i = 14992; i < 15060; i++) { P[i * 3 + 1] -= 0.09; P[i * 3 + 2] -= 0.05; } for (let i = 13380; i < 13606; i++) { P[i * 3 + 1] -= 0.09; P[i * 3 + 2] -= 0.08; }
   if (a.sculpt) { const d = a.sculpt; for (let i = 0; i < P.length; i++) P[i] += d[i]; }
   return P;
 }
@@ -121,10 +123,20 @@ export function areaAt(v) {
   return owner[v];
 }
 
+// 원본 자료에 없는 움직임. 웃을 때 윗입술이 들리고 볼이 올라가야 자연스럽다
+const OWN = (() => {
+  const open = new Float32Array(COUNT * 3), P = BODY.pos, lip = [], cheek = []; add(open, FACE, 'asian/mouth-open', 1);
+  for (let i = 0; i < 13380; i++) {
+    const X = P[i * 3], x = Math.abs(X), y = P[i * 3 + 1], z = P[i * 3 + 2]; if (z < 0.9 || y < 6.3 || y > 7.3) continue;
+    if (y > 6.55 && y < 6.9 && x < 0.27 && z > 1.3 && Math.abs(open[i * 3 + 1]) < 0.05) lip.push([i, 0, 0.075 * (1 - (x / 0.27) ** 2) * smooth(6.88, 6.68, y), -0.012]);
+    const g = Math.exp(-(((x - 0.38) / 0.17) ** 2) - ((y - 6.98) / 0.15) ** 2); if (g > 0.03) cheek.push([i, Math.sign(X) * 0.012 * g, 0.05 * g, 0.04 * g]);
+  }
+  return { 'lip-up': lip, 'cheek-up': cheek };
+})();
 // ── 표정. 얼굴 근육 이름으로 된 원본 변형을 섞는다 ──
 const lr = (k, w) => ({ [k.replace('*', 'left')]: w, [k.replace('*', 'right')]: w });
 export const FACES = {
-  무표정: {}, 미소: { 'mouth-corner-puller': 0.45, ...lr('eye-*-slit', 0.25) }, '크게 웃음': { 'mouth-corner-puller': 0.55, 'mouth-open': 0.16, 'mouth-upward-retraction': 0.35, ...lr('eye-*-slit', 0.6), ...lr('eyebrows-*-up', 0.2) },
+  무표정: {}, 미소: { 'mouth-corner-puller': 0.42, 'mouth-retraction': 0.55, 'cheek-up': 0.7, ...lr('eye-*-slit', 0.16) }, '크게 웃음': { 'mouth-corner-puller': 0.5, 'mouth-retraction': 0.7, 'mouth-open': 0.1, 'lip-up': 0.75, 'cheek-up': 1, ...lr('eye-*-slit', 0.3) },
   슬픔: { 'mouth-depression': 0.7, ...lr('eyebrows-*-inner-up', 1), ...lr('eye-*-slit', 0.3) }, 화남: { ...lr('eyebrows-*-down', 1), ...lr('nose-*-elevation', 0.5), 'mouth-compression': 0.7, ...lr('eye-*-slit', 0.3) },
   놀람: { ...lr('eyebrows-*-up', 1), ...lr('eye-*-opened-up', 1), 'mouth-open': 0.55 }, 참는중: { 'mouth-compression': 0.9, ...lr('eyebrows-*-inner-up', 0.5), ...lr('eyebrows-*-down', 0.4) }, 못마땅: { 'mouth-upward-retraction': 0.4, 'eyebrows-left-extern-up': 0.8, 'eyebrows-right-down': 0.7, ...lr('eye-*-slit', 0.4) },
 };
@@ -174,6 +186,7 @@ function skinMaterial() {
         c = mix( c, vec3( 0.10, 0.045, 0.045 ), vZone.w ); // 입안과 눈구멍 안쪽
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = scalpOn * vZone.y * 0.5 + rough + 0.12 * ( texture2D( pores, vMapUv * 26.0 ).r - 0.5 ) * ( 1.0 - clean ) - 0.05 * onLip;')
+      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.85 * vZone.w;\n#include <opaque_fragment>')
       .replace('#include <normal_fragment_maps>', `{ float a = 0.00016 * ( 1.0 - 0.85 * clean ); vec2 q = vMapUv * 26.0; vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition );
         float h = texture2D( pores, q ).r, hx = texture2D( pores, q + dFdx( q ) ).r - h, hy = texture2D( pores, q + dFdy( q ) ).r - h;
         vec3 r1 = cross( dy, normal ), r2 = cross( normal, dx ); float det = dot( dx, r1 ) * faceDirection;
@@ -188,7 +201,7 @@ const [ZONE, FRONT] = (() => {
     const X = P[v * 3], x = Math.abs(X), y = P[v * 3 + 1], d = P[v * 3 + 2]; f[i * 3] = X; f[i * 3 + 1] = y; if (y < 5.6 || x > 1.2) { z[i * 4 + 2] = x > 3.4 || y < -7 ? 1 : 0; return; }
     const jaw = smooth(6.92, 6.7, y - x * 0.35) * smooth(5.85, 6.25, y) * smooth(0.25, 0.6, d), lipTop = smooth(6.86, 6.78, y) * smooth(1.25, 1.4, d) * smooth(0.5, 0.3, x), side = smooth(0.52, 0.64, x) * smooth(7.35, 7.0, y) * smooth(0.55, 0.75, d) * smooth(6.2, 6.4, y);
     z[i * 4] = clamp(Math.max(jaw, lipTop, side) * (y > 6.92 && x < 0.5 ? 0 : 1)); z[i * 4 + 1] = scalp(X, y, d);
-    const mouth = y > 6.35 && y < 6.9 && x < 0.27 && d < 1.28, socket = x > 0.08 && x < 0.54 && y > 7.08 && y < 7.44 && d < 1.27; z[i * 4 + 3] = mouth || socket ? 1 : y > 6.585 && y < 6.635 && x < 0.262 ? 0.75 * smooth(1.53, 1.4, d + x * x * 1.6) : 0; f[i * 3 + 2] = mouth ? 0 : smooth(0.6, 0.95, d);
+    const mouth = y > 6.35 && y < 6.9 && x < 0.27 && d < 1.28, socket = x > 0.08 && x < 0.54 && y > 7.08 && y < 7.44 && d < 1.27; z[i * 4 + 3] = mouth || socket ? 1 : y > 6.57 && y < 6.67 && x < 0.275 ? 0.9 * smooth(1.575, 1.525, d + x * x * 2.3) : 0; f[i * 3 + 2] = mouth ? 0 : smooth(0.6, 0.95, d);
   });
   return [z, f];
 })();
@@ -203,11 +216,11 @@ function eyeMaterial(a) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying vec2 vLid; uniform vec3 iris; uniform float size; uniform sampler2D pores;').replace('#include <map_fragment>', `{
       vec3 b = normalize( vBall ); float r = length( b.xy ) / size, w = fwidth( r ), ang = atan( b.y, b.x );
       float fib = texture2D( pores, vec2( ang * 1.9, r * 0.35 ) ).g * 0.5 + texture2D( pores, vec2( ang * 0.7 + 0.3, r * 0.12 ) ).g * 0.5;
-      vec3 white = mix( vec3( 0.70, 0.66, 0.66 ), vec3( 0.68, 0.42, 0.38 ), smoothstep( 0.72, 1.05, length( vLid * vec2( 0.95, 0.5 ) ) ) * 0.7 );
-      vec3 ring = iris * ( 0.55 + 0.9 * fib ) * mix( 1.3, 0.75, smoothstep( 0.35, 0.95, r ) ) * mix( 1.25, 0.55, smoothstep( -0.6, 0.5, b.y / size ) );
+      vec3 white = mix( vec3( 0.56, 0.52, 0.52 ), vec3( 0.68, 0.42, 0.38 ), smoothstep( 0.72, 1.05, length( vLid * vec2( 0.95, 0.5 ) ) ) * 0.7 );
+      vec3 ring = iris * ( 0.55 + 0.9 * fib ) * mix( 1.3, 0.75, smoothstep( 0.35, 0.95, r ) ) * mix( 0.8, 0.5, smoothstep( -0.6, 0.5, b.y / size ) );
       ring *= 1.0 - 0.85 * smoothstep( 0.78, 1.0, r ); ring = mix( vec3( 0.004 ), ring, smoothstep( 0.42 - w, 0.5 + w, r ) );
       vec3 c = b.z > 0.0 ? mix( ring, white, smoothstep( 0.96 - w, 1.05 + w, r ) ) : white;
-      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', `{ vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.95 ) * smoothstep( 0.17, 0.1, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.16 ) * smoothstep( 0.22, 0.08, length( k - vec2( -0.34, -0.38 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
+      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', `{ vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
   }; return m;
 }
 
@@ -339,11 +352,13 @@ export class Human {
   express(all) {
     if (!this.P) return; const P = this.F ||= new Float32Array(COUNT * 3); P.set(this.P);
     // 원본 얼굴은 입이 살짝 벌어지고 처져 있어 가만히 있을 때 조금 다문다
-    const mix = { 'mouth-compression': 0.1, ...FACES[this.face] };
+    const mix = { 'mouth-compression': 0.1, ...FACES[this.face] }; for (const [k, w] of Object.entries(lr('eye-*-slit', this.actor.sleepy || 0))) mix[k] = (mix[k] || 0) + w;
     for (const [k, w] of Object.entries(this.extra)) mix[k] = (mix[k] || 0) + w;
     for (const s of ['left', 'right']) { const k = `eye-${s}-closure`; mix[k] = Math.max(mix[k] || 0, this.blink); if (this.blink > 0.4) mix[`eye-${s}-opened-up`] = 0; }
-    for (const [k, w] of Object.entries(mix)) for (const [r, rw] of races(this.actor)) add(P, FACE, `${r}/${k}`, Math.min(w, 1) * rw);
+    for (const [k, w] of Object.entries(mix)) if (OWN[k]) for (const [i, x, y, z] of OWN[k]) { P[i * 3] += x * w; P[i * 3 + 1] += y * w; P[i * 3 + 2] += z * w; } else for (const [r, rw] of races(this.actor)) add(P, FACE, `${r}/${k}`, Math.min(w, 1) * rw);
     this.fill(this.body, P);
+    // 다문 입 안은 빛이 들지 않는다. 벌릴수록 치아와 혀가 밝아진다
+    const lit = 0.1 + 0.9 * clamp(((mix['mouth-open'] || 0) + (mix['lip-up'] || 0) * 0.3 + (mix['mouth-part-later'] || 0) * 0.5) * 5); for (const k of ['teeth', 'tongue']) this.worn[k]?.m?.material.color.setScalar(lit);
     for (const k of all ? ['brow', 'lash', 'teeth', 'tongue', 'eyeball', 'hair', 'outfit', 'shoes'] : ['brow', 'lash', 'teeth', 'tongue', 'eyeball']) {
       const m = this.worn[k]?.m; if (!m) continue; const src = m.userData.src, still = k === 'eyeball' || k === 'hair' || k === 'outfit' || k === 'shoes', out = this.fit(src, still ? this.P : P);
       if (k === 'eyeball') { // 눈알은 저마다 가운데를 축으로 돈다
