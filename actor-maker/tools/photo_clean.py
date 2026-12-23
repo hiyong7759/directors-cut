@@ -30,6 +30,10 @@ s=np.zeros((H,W),'u1');cv2.polylines(s,[np.array([(752,528),(775,543),(800,557),
 g=np.zeros((H,W),'u1');cv2.fillPoly(g,[np.array([(120,440),(184,450),(196,500),(194,540),(204,610),(120,610)])],255);g=bl(g.astype('f4')/255,8)[...,None];tone2=skin[600:640,205:235].mean((0,1));flat=tone2*(.8+.2*st(470,560,v))[...,None]+bl(np.random.default_rng(6).normal(0,1,im.shape).astype('f4'),.8)*2;skin=skin*(1-g)+flat*g
 # 눈 안쪽 구석의 검은 쐐기는 찍은 자리에서만 맞는다
 e=np.zeros((H,W),'u1');cv2.fillPoly(e,[np.array([(364,548),(374,552),(388,584),(366,588),(362,566)])],255);e2=bl(e.astype('f4')/255,2);ip=cv2.inpaint(skin.clip(0,255).astype('u1'),cv2.dilate(e,np.ones((5,5))),5,cv2.INPAINT_TELEA).astype('f4');skin=skin*(1-e2[...,None])+(ip*.8+np.array([110,62,60])*.2)*e2[...,None]
+# 아랫눈꺼풀에 묻은 흰자는 눈을 감거나 웃을 때 허연 띠로 보인다. 바로 아래 살색을 끌어올려 덮고 눈꺼풀 선만 붉게 남긴다
+for P,row in (([(262,566),(300,574),(330,577),(372,572),(380,588),(350,600),(310,602),(276,594),(258,578)],612),([(596,572),(612,584),(640,590),(662,582),(672,586),(660,597),(636,603),(612,599),(596,588)],616)):
+    g=np.zeros((H,W),'u1');cv2.fillPoly(g,[np.array(P)],255);g=bl(g.astype('f4')/255,3)[...,None];below=cv2.GaussianBlur(skin[row-6:row+6].mean(0)[None],(0,0),sigmaX=9,sigmaY=.1)[0]
+    flat=below[None]*(1-.1*np.exp(-((v-row+34)/9)**2))[...,None]*np.array([1.01,.985,.985])+bl(np.random.default_rng(8).normal(0,1,im.shape).astype('f4'),.8)*2.5;skin=skin*(1-g*.9)+flat*g*.9
 Image.fromarray(skin.clip(0,255).astype('u1')).save(D+'/skin.png')
 # 2. 앞머리: 살보다 얼마나 어두운가로 투명도를 정하고, 섞여 든 살색을 뺀다
 S=bl(fill.mean(2),5)/side*.98;al=np.clip((S-10-L)/(S-10-62),0,1);al=st(0,1,np.clip((bl(al,.7)-.06)/.9,0,1)) # 잡티가 점으로 남지 않게 아주 옅은 곳은 비운다
