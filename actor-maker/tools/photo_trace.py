@@ -12,7 +12,8 @@ sky=(L>100)&(cool>-1)&near|seed;sky|=(L>172)&near # 윤곽을 따라 난 흰 테
 lab,n=nd.label(sky);keep=np.unique(lab[seed]);sky=np.isin(lab,keep[keep>0]);sky=nd.binary_opening(nd.binary_fill_holes(sky),iterations=2)|seed
 w=np.zeros((H,W),bool);w[930:970,850:876]=True;sky|=nd.binary_opening(w&(L>132),iterations=1) # 목덜미 머리카락 사이로 보이는 배경
 # 거울처럼 이어 붙인 가장자리는 원본이 아니라서 쓰지 않는다
-real=np.zeros((H,W),bool);real[22:1228,48:1026]=True;real[22:215,20:60]=True
+real=np.zeros((H,W),bool);real[15:1235,16:1026]=True
+sky[222:328,16:38]=True # 왼쪽 위 번진 자국은 머리카락이 아니라 배경이다
 d=nd.distance_transform_edt(~sky);a=np.where(sky,0,127+128*np.clip(d/16,0,1));a=np.where(~real&(a<255)&(a>0),255,a);a=np.where(~real&sky,1,a)
 # 살과 옷, 귀와 머리가 만나는 안쪽 선도 원본 색을 쓴다. 표정을 지어도 움직이지 않는 곳만 고른다
 g=Image.new('L',(W,H));dr=ImageDraw.Draw(g)
@@ -23,7 +24,7 @@ dr.polygon([(935,568),(965,518),(985,532),(1001,550),(1001,575),(965,575)],fill=
 for q,w in (([(368,1095),(400,1116),(430,1126),(480,1132)],26),([(384,1112),(396,1160)],24),([(343,591),(356,584),(367,573)],11),([(604,577),(616,590),(638,598)],11)): dr.line(q,fill=255,width=w,joint='curve')
 g=np.asarray(g)>0;a=np.where(g&~sky&(a>183),234,a)
 Image.fromarray(np.dstack([p,a]).clip(0,255).astype('uint8')).save(f'{D}/trace.png')
-b=np.asarray(Image.open('back.png').convert('RGB')).astype('f4');s=nd.gaussian_filter((sky&real).astype('f4'),.6)*(sky&real);w=np.where(sky&real,1,0)[...,None];Image.fromarray((b*(1-w)+p*w).astype('uint8')).save(f'{D}/back.png')
+b=np.asarray(Image.open('back.png').convert('RGB')).astype('f4');s=nd.gaussian_filter((sky&real).astype('f4'),.6)*(sky&real);e=sky&real;e[205:345,16:44]=True;w=np.where(e,1,0)[...,None];Image.fromarray((b*(1-w)+p*w).astype('uint8')).save(f'{D}/back.png')
 v=p.copy();e=sky^nd.binary_erosion(sky);v[e]=[255,0,0];Image.fromarray(v.astype('uint8')).save('trace_view.png');print(sky.mean())
 
 # 귀 위쪽에서 머리카락과 귀 사이가 비지 않게 머리카락을 귀 쪽으로 조금 늘인다
