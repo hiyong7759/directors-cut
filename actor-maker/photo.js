@@ -151,8 +151,30 @@ export function tailor(m, u, map) {
         { vec3 q = refR * ( mix( vAt, vSeen, smoothstep( 0.9, 1.0, facing ) ) - refO ); // 얼굴을 찍은 자리에서 볼 때는 고개를 돌린 만큼까지 셈해야 그림과 겹친다
         float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); vec2 off = max( max( - at, at - 1.0 ), 0.0 ); at = clamp( at, 0.0, 1.0 ); at.y = 1.0 - at.y; vec4 c = texture2D( shirt, at ); float near = 1.0 - smoothstep( 0.0, 0.05, length( off ) ); // 그림 밖으로 색이 끌려 나가지 않게 한다
          // 왼쪽 깃은 옷본의 면이 성겨서 선이 꺾인다. 찍은 자리에서 볼 때만 그림의 선대로 잘라 낸다
-         { vec2 p = vec2( at.x, 1.0 - at.y ) * vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); float outer = p.y < 1135.0 ? mix( 366.0, 351.0, ( p.y - 1111.0 ) / 24.0 ) : mix( 351.0, 307.0, ( p.y - 1135.0 ) / 101.0 ), inner = p.y < 1145.0 ? mix( 366.0, 377.0, ( p.y - 1111.0 ) / 34.0 ) : mix( 377.0, 412.0, ( p.y - 1145.0 ) / 91.0 ); if ( facing > 0.97 && p.x > 200.0 && p.x < 460.0 && ( p.y < 1111.0 || p.x < outer || p.x > inner ) ) discard;
-           float right = p.y < 1009.0 ? mix( 908.0, 932.0, ( p.y - 980.0 ) / 29.0 ) : p.y < 1094.0 ? mix( 932.0, 980.0, ( p.y - 1009.0 ) / 85.0 ) : mix( 980.0, 1025.0, ( p.y - 1094.0 ) / 48.0 ); if ( facing > 0.97 && p.x > 890.0 && p.x < 1025.0 && p.y < 1142.0 && p.x > right ) discard; }
+         { vec2 p = vec2( at.x, 1.0 - at.y ) * vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); float inner = p.y < 1145.0 ? mix( 366.0, 377.0, ( p.y - 1111.0 ) / 34.0 ) : mix( 377.0, 412.0, ( p.y - 1145.0 ) / 91.0 ); if ( facing > 0.97 && p.x > 200.0 && p.x < 460.0 && ( p.y < 1111.0 || p.x > inner ) ) discard;
+           }
           float f = abs( dot( refR * normalize( vAtN ), normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, near * clamp( c.a * 2.0 - 1.0, 0.0, 1.0 ) * max( smoothstep( 0.05, 0.3, f ), smoothstep( 0.95, 1.0, facing ) ) ); }`);
   };
+}
+/** 찍은 자리에서 볼 때 사람의 윤곽을 원본대로 잘라 내고 테두리 색을 원본에서 가져온다. 모델은 면으로 이어져 있어서 그냥 두면 윤곽이 각져 보인다. 다른 자리에서는 아무 일도 하지 않는다 */
+export function trace(m, u, map, soft, push = 0, rest = false) {
+  if (m.userData.traced) { m.userData.traced.value = map; return; }
+  const old = m.onBeforeCompile, key = m.customProgramCacheKey() + 'trace' + !!soft + push + rest, line = m.userData.traced = { value: map };
+  m.onBeforeCompile = (s, r) => { old?.call(m, s, r);
+    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.facing, lineBack: u.headBack });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform mat4 lineBack; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;').replace('#include <project_vertex>', `
+        vLine = ${rest ? 'vRest; // 표정을 지으면 윤곽도 얼굴을 따라 움직인다' : '( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;'}
+        if ( lineOn > 0.985 ) { // 윤곽 가까이 있는 점은 바깥으로 조금 밀어 둔다. 면이 모자라면 잘라 낼 것이 없다
+          mat3 turn = lineR * mat3( lineBack * modelMatrix ); vec3 q = lineR * ( vLine - lineO ); float w = lineK.w - q.z; vec2 at = vec2( lineK.x + lineK.z * q.x / w, lineK.y - lineK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
+          float a = at.y > 0.0 && at.y < 1.05 ? textureLod( line, vec2( at.x, 1.0 - at.y ), 0.0 ).a : 1.0; vec2 one = 5.0 / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ), up = vec2( at.x, 1.0 - at.y ), n = vec2( textureLod( line, up - vec2( one.x, 0.0 ), 0.0 ).a - textureLod( line, up + vec2( one.x, 0.0 ), 0.0 ).a, textureLod( line, up - vec2( 0.0, one.y ), 0.0 ).a - textureLod( line, up + vec2( 0.0, one.y ), 0.0 ).a ); n /= max( length( n ), 0.05 );
+          vec3 more = transpose( turn ) * vec3( n, 0.0 ) * ${push.toFixed(1)} * smoothstep( 0.88, 0.65, a ) * w / lineK.z * 0.1; transformed += more; vLine += mat3( lineBack * modelMatrix ) * more * 10.0; }
+        vHere = ( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;
+        #include <project_vertex>`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;')
+      .replace('#include <tonemapping_fragment>', `if ( lineOn > 0.985 ) { vec3 q = lineR * ( vLine - lineO ); float w = lineK.w - q.z; vec2 at = vec2( lineK.x + lineK.z * q.x / w, lineK.y - lineK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
+        if ( at.x > ( at.y < ${215 / SIZE[1]} ? ${21 / SIZE[0]} : ${49 / SIZE[0]} ) && at.x < ${1025 / SIZE[0]} && at.y > ${23 / SIZE[1]} && at.y < ${1227 / SIZE[1]} ) { vec4 c = texture2D( line, vec2( at.x, 1.0 - at.y ) ); if ( c.a < 0.25 ) { ${rest ? 'vec3 h = lineR * ( vHere - lineO ); float t = lineK.w - h.z; vec2 to = vec2( lineK.x + lineK.z * h.x / t, lineK.y - lineK.z * h.y / t ) / vec2( ' + SIZE[0] + '.0, ' + SIZE[1] + '.0 ); if ( texture2D( line, vec2( to.x, 1.0 - to.y ) ).a < 0.97 ) discard; c.a = 1.0; // 벌린 입 안쪽처럼 얼굴 한가운데 보이는 살은 자르지 않는다' : 'discard;'}
+          } float on = c.a > 0.88 && c.a < 0.96 ? 1.0 : 1.0 - smoothstep( 0.72, 0.88, c.a ); on *= smoothstep( 0.985, 0.996, lineOn ); // 0.9 언저리는 안쪽 선을 뜻한다
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, on );${soft ? ' gl_FragColor.a = mix( gl_FragColor.a, 1.0, on );' : ''} } }
+        #include <tonemapping_fragment>`); };
+  m.customProgramCacheKey = () => key; m.needsUpdate = true;
 }
