@@ -115,3 +115,9 @@ w_=(g(((ny>830)&(nx<420)).astype('f4'),12)*np.clip((96-ln_)/14,0,1))[...,None];I
 # 보이는 귀는 원본 그대로 쓴다. 앞에서 머리카락에 가린 살을 메우다가 귀 안쪽까지 흐려졌다
 s_=np.asarray(Image.open('skin.png').convert('RGB')).astype('f4');er_=poly((911,582),(934,612),(934,566),(965,516),(1000,536),(1000,600),(975,680),(930,750),(885,781),(851,781),(850,752),(872,700),(895,632));w_=g(cv2.erode(er_.astype('uint8'),np.ones((3,3))).astype('f4'),1.2)[...,None]
 Image.fromarray((s_*(1-w_)+im*w_).clip(0,255).astype('uint8')).save('skin.png')
+
+# 목덜미 머리는 오려 낸 자리에 검은 테두리가 남아서 안쪽 색으로 메우고, 관자놀이에 걸린 머리 조각은 지운다
+h_=np.asarray(Image.open('hair.png')).astype('f4');hy,hx=np.mgrid[0:h_.shape[0],0:h_.shape[1]];hx=hx-160;hy=hy-260
+zn_=(hx>826)&(hx<935)&(hy>690)&(hy<990);in_=cv2.erode((h_[...,3]>200).astype('uint8'),np.ones((5,5)),iterations=3)>0;in_&=(hx>856)|(hy<690);ix_=edt_(~in_,return_distances=False,return_indices=True)
+fl_=cv2.GaussianBlur(h_[ix_[0],ix_[1]][...,:3],(0,0),3);ed_=g((zn_&~in_).astype('f4'),1.5)[...,None]*zn_[...,None];h_[...,:3]=h_[...,:3]*(1-ed_)+fl_*ed_
+h_[...,3]*=1-g(((hx>174)&(hx<200)&(hy>492)&(hy<610)).astype('f4'),2);Image.fromarray(h_.clip(0,255).astype('uint8')).save('hair.png')

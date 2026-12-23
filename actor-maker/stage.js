@@ -8,5 +8,7 @@ export function makeStage(canvas, extra = {}) {
   s.environment = new THREE.PMREMGenerator(r).fromScene(e, 0.04).texture; s.environmentIntensity = 0.85;
   const key = new THREE.DirectionalLight('#fffaf7', 1.15); key.position.set(0.5, 2.3, 3.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 2.2, bottom: -0.2 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.008; key.shadow.intensity = 0.7; s.add(key);
   const side = new THREE.DirectionalLight('#f3f1ff', 0.6); side.position.set(-1.6, 1.5, 3); s.add(side); const rim = new THREE.DirectionalLight('#dfe4ff', 1.5); rim.position.set(-1.6, 2.8, -2.6); s.add(rim);
-  return { r, s };
+  /** 배경 그림을 세운다. 그림이 없으면 단색으로 돌아간다 */
+  const backdrop = (map) => { s.background = map || new THREE.Color('#a5a4b0'); };
+  return { r, s, backdrop };
 }

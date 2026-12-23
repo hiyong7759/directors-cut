@@ -128,3 +128,25 @@ export function shellMaterial(map, soft, back, side, facing = { value: 1 }) {
       .replace('#include <map_fragment>', `#include <map_fragment>\n{ float a = atan( vAt.x, vAt.z - 0.3 ), tip = grain( a * 14.0 ) * 0.16 + grain( a * 55.0 ) * 0.09 + grain( a * 190.0 ) * 0.05; diffuseColor.a = smoothstep( 0.0, 0.05, vEdge - tip + 0.06 ); diffuseColor.rgb *= 0.8 + 0.4 * grain( a * 120.0 + vAt.y * 0.7 ); }`); }; m.customProgramCacheKey = () => 'back' + soft; }
   return m;
 }
+
+/** 옷깃을 그림 속 깃 모양에 맞춘다. 옷본의 깃은 접힌 자리와 벌어진 정도가 그림과 달라서 둔다. pairs는 [지금 u, v, 갈 u, v, 카메라 쪽으로 당길 길이] */
+export function drape(cam, out, pairs, part = () => 1) {
+  const n = pairs.length, S = 55, ker = (a, b, c, d) => Math.exp(-((a - c) ** 2 + (b - d) ** 2) / (2 * S * S)), A = pairs.map((p, i) => [...pairs.map((q, j) => ker(p[0], p[1], q[0], q[1]) + (i === j ? 0.02 : 0)), p[2] - p[0], p[3] - p[1], p[4] || 0]);
+  for (let i = 0; i < n; i++) { let b = i; for (let j = i; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[b][i])) b = j; [A[i], A[b]] = [A[b], A[i]]; for (let j = 0; j < n; j++) if (j !== i) { const f = A[j][i] / A[i][i]; if (f) for (let k = i; k < n + 3; k++) A[j][k] -= f * A[i][k]; } }
+  const wt = A.map((r, i) => [r[n] / r[i], r[n + 1] / r[i], r[n + 2] / r[i]]);
+  for (let i = 0; i < out.length; i += 3) {
+    const [u, v, w] = cam.see([out[i], out[i + 1], out[i + 2]]); if (v < 450 || v > 1500 || u < 100 || u > 1300) continue; const own = part(i / 3); if (!own) continue; let du = 0, dv = 0, dz = 0; pairs.forEach((p, j) => { const k = ker(u, v, p[0], p[1]); du += k * wt[j][0]; dv += k * wt[j][1]; dz += k * wt[j][2]; }); du *= own; dv *= own; dz *= own;
+    const to = cam.eye.map((e, k) => e - out[i + k]), x = du * w / cam.F, y = -dv * w / cam.F; for (let k = 0; k < 3; k++) out[i + k] += cam.R[0][k] * x + cam.R[1][k] * y + to[k] / w * dz;
+  }
+}
+/** 그림 속 깃의 색을 옷에 비춘다. 그림이 닿지 않는 곳은 옷 색 그대로 둔다 */
+export function tailor(m, u, map) {
+  const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old?.(s);
+    Object.assign(s.uniforms, { refR: u.refR, refO: u.refO, refK: u.refK, shirt: { value: map } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vAtN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position * 10.0; vAtN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vAtN; uniform sampler2D shirt; uniform mat3 refR; uniform vec3 refO; uniform vec4 refK;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        { vec3 q = refR * ( vAt - refO ); float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); at = clamp( at, 0.0, 1.0 ); at.y = 1.0 - at.y; vec4 c = texture2D( shirt, at );
+          float f = abs( dot( refR * normalize( vAtN ), normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, clamp( c.a * 2.0 - 1.0, 0.0, 1.0 ) * smoothstep( 0.05, 0.3, f ) ); }`);
+  };
+}
