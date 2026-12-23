@@ -87,7 +87,7 @@ al=al*(1-g(poly((100,600),(143,585),(147,600),(152,560),(158,625),(164,560),(170
 sb_=cv2.GaussianBlur(im,(0,0),6)[:,826:827];sm_=g((poly((836,520),(925,520),(905,740),(845,790),(836,790))&~EARP).astype('f4'),4)[...,None];skin=skin*(1-sm_)+sb_*sm_
 inside=g(cv2.erode((faceP|brow|poly((190,440),(215,300),(270,150),(400,100),(640,100),(800,300),(835,480))).astype('uint8'),np.ones((9,9))).astype('f4'),3);back=(src-al[...,None]*hc)/np.maximum(1-al,.12)[...,None];m_=(np.clip((.88-al)/.12,0,1)*inside)[...,None];skin=skin*(1-m_)+np.clip(back,0,255)*m_
 edge_=g((poly((100,540),(150,535),(172,535),(192,540),(200,790),(100,790))&~D(bg,5)).astype('f4'),1.5)[...,None];n_=np.asarray(Image.open('neck.png')).astype('f4');lw=g(poly((0,440),(260,440),(230,840),(0,840)).astype('f4'),8)[...,None];n_=n_*(1-lw)+skin*lw;Image.fromarray((n_*(1-edge_)+im*edge_).clip(0,255).astype('uint8')).save('neck.png') # 왼쪽 귀 앞머리는 너무 얇아서 살에 바로 그린다
-m_=np.clip((al-.5)/.2,0,1)[...,None];hc=hc*(1-m_)+np.clip((src-(1-al[...,None])*skin)/np.maximum(al,.4)[...,None],0,255)*m_
+m_=(np.clip((al-.5)/.2,0,1)*(1-g(D(bg,13).astype('f4'),2)))[...,None];hc=hc*(1-m_)+np.clip((src-(1-al[...,None])*skin)/np.maximum(al,.4)[...,None],0,255)*m_
 px,py=160,260
 # 원본은 정수리와 오른쪽 끝이 잘려 있다. 가까운 머리카락을 접어 이어 붙인다
 yy,xx=np.mgrid[-py:H,-px:W+px].astype('f4');sx=np.where(xx<0,-xx,np.where(xx>1012,2024-xx,xx));sy=np.where(yy<4,4-(yy-4)*.62,yy)
