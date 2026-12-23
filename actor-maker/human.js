@@ -230,10 +230,10 @@ const whole = (w, i) => { w[i] += 255 - w[i] - w[i + 1] - w[i + 2] - w[i + 3]; }
 // 턱과 볼은 머리뼈만 따라간다. 목을 따라 조금이라도 움직이면 고개를 돌릴 때 턱선이 어긋난다
 (() => {
   const H = BODY.meta.bones.findIndex((b) => b.name === 'head');
-  BODY.vert.forEach((v, i) => {
+  const done = new Set(); BODY.vert.forEach((v, i) => { if (done.has(v)) return; done.add(v);
     const y = BODY.pos[v * 3 + 1], z = BODY.pos[v * 3 + 2], f = v < 13380 ? (1 - NECK[i]) * smooth(5.7, 5.95, y) * smooth(-0.3, 0.1, z) * (Math.abs(BODY.pos[v * 3]) < 1.3 ? 1 : 0) : 0; if (!f) return;
-    const w = new Map(); for (let k = 0; k < 4; k++) { const b = BODY.bone[i * 4 + k]; w.set(b, (w.get(b) || 0) + BODY.weight[i * 4 + k] / 255 * (1 - f)); } w.set(H, (w.get(H) || 0) + f);
-    const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((s, x) => s + x[1], 0); for (let k = 0; k < 4; k++) { BODY.bone[i * 4 + k] = top[k]?.[0] || 0; BODY.weight[i * 4 + k] = Math.floor((top[k]?.[1] || 0) / all * 255); } whole(BODY.weight, i * 4);
+    const w = new Map(); for (let k = 0; k < 4; k++) { const b = BODY.bone[v * 4 + k]; w.set(b, (w.get(b) || 0) + BODY.weight[v * 4 + k] / 255 * (1 - f)); } w.set(H, (w.get(H) || 0) + f);
+    const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((s, x) => s + x[1], 0); for (let k = 0; k < 4; k++) { BODY.bone[v * 4 + k] = top[k]?.[0] || 0; BODY.weight[v * 4 + k] = Math.floor((top[k]?.[1] || 0) / all * 255); } whole(BODY.weight, v * 4);
   });
 })();
 // 나눈 점의 값은 두 끝점의 가운데다
@@ -243,19 +243,19 @@ const LIDS = { up: [[0.187, 7.281], [0.21, 7.3], [0.237, 7.309], [0.275, 7.322],
 
 /** 눈알은 그림 없이 계산으로 그린다. 눈동자 색과 크기를 자유롭게 바꾸고, 가까이서도 흐려지지 않는다 */
 function eyeMaterial(a) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.32, envMapIntensity: 0.5 }), u = { iris: { value: new THREE.Color(a.irisColor) }, size: { value: a.irisSize }, pores: { value: pores }, ...uniforms() }; aim(u, a.photo ? camera(a.photo.cam) : null, a.photo?.eye || null); m.toneMapped = !a.photo;
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.32, envMapIntensity: 0.5 }), u = { iris: { value: new THREE.Color(a.irisColor) }, size: { value: a.irisSize }, irisMap: { value: a.photo?.iris || null }, pores: { value: pores }, ...uniforms() }; aim(u, a.photo ? camera(a.photo.cam) : null, a.photo?.eye || null); m.toneMapped = !a.photo;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ball; attribute vec2 lid; centroid varying vec3 vBall; centroid varying vec2 vLid; centroid varying vec3 vRest, vRestN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = ball; vLid = lid; vRest = position * 10.0; vRestN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\ncentroid varying vec3 vBall; centroid varying vec2 vLid; uniform vec3 iris; uniform float size; uniform sampler2D pores;\n' + GLSL).replace('#include <map_fragment>', `{
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\ncentroid varying vec3 vBall; centroid varying vec2 vLid; uniform vec3 iris; uniform float size; uniform sampler2D pores, irisMap;\n' + GLSL).replace('#include <map_fragment>', `{
       vec3 b = normalize( vBall ); float r = length( b.xy ) / size, w = fwidth( r ), ang = atan( b.y, b.x );
       float fib = texture2D( pores, vec2( ang * 1.9, r * 0.35 ) ).g * 0.5 + texture2D( pores, vec2( ang * 0.7 + 0.3, r * 0.12 ) ).g * 0.5;
       vec3 white = mix( vec3( 0.56, 0.52, 0.52 ), vec3( 0.68, 0.42, 0.38 ), smoothstep( 0.72, 1.05, length( vLid * vec2( 0.95, 0.5 ) ) ) * 0.7 );
       vec3 ring = iris * ( 0.55 + 0.9 * fib ) * mix( 1.3, 0.75, smoothstep( 0.35, 0.95, r ) ) * mix( 0.8, 0.5, smoothstep( -0.6, 0.5, b.y / size ) );
       ring *= 1.0 - 0.85 * smoothstep( 0.78, 1.0, r ); ring = mix( vec3( 0.004 ), ring, smoothstep( 0.42 - w, 0.5 + w, r ) );
       vec3 c = b.z > 0.0 ? mix( ring, white, smoothstep( 0.96 - w, 1.05 + w, r ) ) : white;
-      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); if ( photoOn > 0.5 ) { vec3 seen = lookUp( vRest, vRestN, 0.0 ).rgb; float lid = smoothstep( 0.0, 0.16, dot( seen, vec3( 0.333 ) ) ); vec3 dark = mix( vec3( 0.0035, 0.0024, 0.0024 ), vec3( 0.007, 0.0045, 0.0045 ), smoothstep( 0.2, 0.8, r ) * smoothstep( 0.5, -0.7, b.y / size ) * ( 0.6 + 0.8 * fib ) );
-        c = b.z > 0.0 ? mix( min( dark, seen + 0.004 ), seen, smoothstep( 0.95 - w, 1.03 + w, r ) ) : seen; }
-      diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', LIT + `if ( photoOn > 0.5 ) { vec2 k = normalize( vBall ).xy / size; outgoingLight += vec3( 0.085, 0.09, 0.115 ) * smoothstep( 0.17, 0.0, length( ( k - vec2( 0.05, 0.12 ) ) * vec2( 0.75, 1.3 ) ) ); } else { vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
+      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); if ( photoOn > 0.5 ) { vec3 seen = lookUp( vRest, vRestN, 0.0 ).rgb; float lid = smoothstep( 0.0, 0.16, dot( seen, vec3( 0.333 ) ) ); vec2 k = clamp( b.xy / size / 1.2, -0.99, 0.99 ) * 0.5 + 0.5; vec3 dark = texture2D( irisMap, vec2( ( k.x + step( 0.0, vRest.x ) ) * 0.5, k.y ) ).rgb; // 눈동자도 기준 그림에서 떼어 온다
+        c = b.z > 0.0 ? mix( dark, seen, smoothstep( 0.96 - w, 1.03 + w, r ) ) : seen; }
+      diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', LIT + `if ( photoOn < 0.5 ) { vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
   }; return m;
 }
 

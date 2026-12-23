@@ -60,13 +60,20 @@ src=im.copy();eye=im.copy()
 # 눈 안쪽은 눈알이 따로 그려진다. 살 쪽은 위아래 눈꺼풀 가장자리 색으로 메우고, 눈알 쪽은 눈동자를 흰자로 메운다
 EYE=[(((382,579),(366,554),(350,539),(332,530),(312,530),(292,536),(270,548),(244,561)),((265,570),(284,577),(300,583),(322,586),(345,585),(366,585)),(326,549,37,34)),(((553,583),(568,564),(583,550),(600,543),(620,539),(645,538),(668,543),(690,552),(714,566)),((682,581),(660,591),(640,596),(620,595),(600,593),(575,590)),(637,551,37,36))]
 for up_,lo_,(ex,ey,ea,eb) in EYE:
-    u_=np.array(sorted(up_));l_=np.array(sorted((up_[0],*lo_,up_[-1])));xs=np.arange(W);yu=np.interp(xs,u_[:,0],u_[:,1]);yl=np.interp(xs,l_[:,0],l_[:,1]);sb=g(im,3)
+    u_=np.array(sorted(up_));l_=np.array(sorted((up_[0],*lo_,up_[-1])));xs=np.arange(W);yu=np.interp(xs,u_[:,0],u_[:,1]);yl=np.interp(xs,l_[:,0],l_[:,1])-7;sb=g(im,3)
     cu=sb[np.clip(yu-1,0,H-1).astype(int),xs];cl=sb[np.clip(yl+9,0,H-1).astype(int),xs];cu=cv2.GaussianBlur(cu[None],(0,0),5)[0]*.8;cl=cv2.GaussianBlur(cl[None],(0,0),9)[0]
     Y=np.arange(H)[:,None];w_=np.clip((yl[None]-3-Y)/np.maximum(yl-yu,4)[None]*2.2-1.0,0,1)[...,None];rim=cu[None]*w_+cl[None]*(1-w_);iris_=((np.arange(W)[None]-ex)/(ea+4))**2+((Y-ey)/(eb+4))**2<1;sh=np.where(D(iris_,5)[...,None],999,g(src,1.5));rim=np.minimum(rim,sh)
-    e_=g(poly(*up_,*lo_).astype('f4'),1.2)[...,None];src=src*(1-e_)+rim*e_
-    yy1,xx1=np.mgrid[:H,:W];iris=((xx1-ex)/ea)**2+((yy1-ey)/eb)**2<1.12;ring=D(iris,25)&~iris&(yy1>ey-8)
-    c=fill(im,ring&(L>95));c=g(c.astype('f4'),6);m_=g(iris.astype('f4'),1.5)[...,None]*np.clip((yy1-(yu[None]+4))/10,0,1)[...,None];eye=eye*(1-m_)+np.minimum(c,175)*m_
-eye=np.where(eye>172,172+(eye-172)*.45,eye);Image.fromarray(eye.clip(0,255).astype('uint8')).save('eye.png')
+    e_=g((poly(*up_,*lo_)&(Y<yl[None]+1)).astype('f4'),1.0)[...,None];src=src*(1-e_)+rim*e_
+    yy1,xx1=np.mgrid[:H,:W];iris=((xx1-ex)/ea)**2+((yy1-ey)/eb)**2<.97;ring=D(iris,25)&~iris&(yy1>ey-8)
+    c=fill(im,ring&(L>95));c=g(c.astype('f4'),6);m_=g(iris.astype('f4'),1.5)[...,None]*np.clip((yy1-(yu[None]+4))/10,0,1)[...,None];eye=eye*(1-m_)+np.minimum(c,205)*m_
+# 눈동자만 떼어 둔다. 눈꺼풀에 가린 위쪽은 가까운 눈동자 색으로 메운다
+T_=[]
+for (up_,lo_,_),(ex,ey,ea,eb) in zip(EYE,((325,545,32.5,33.5),(638,549.5,34.5,34.5))):
+    ky,kx=np.mgrid[:128,:128].astype('f4');kx=(kx+.5)/64*1.2-1.2;ky=1.2-(ky+.5)/64*1.2;mu=(ex+kx*ea).astype('f4');mv=(ey-ky*eb).astype('f4')
+    u_=np.array(sorted(up_));t_=cv2.remap(im.astype('f4'),mu,mv,1);r_=np.hypot(kx,ky);ok_=(r_<.88)&(mv>np.interp(mu,u_[:,0],u_[:,1])+7)
+    f_=fill(t_,ok_);m_=g(cv2.erode(ok_.astype('f4'),np.ones((3,3))),1)[...,None];T_.append(t_*m_+f_*(1-m_))
+Image.fromarray(np.hstack(T_).clip(0,255).astype('uint8')).save('iris.png')
+eye=np.where(eye>215,215+(eye-215)*.6,eye);Image.fromarray(eye.clip(0,255).astype('uint8')).save('eye.png')
 nk=((cv2.erode(neckP.astype('uint8'),np.ones((9,9)))>0)|(np.where(np.arange(W)[None]>640,D(neckP,61),D(neckP,19))&faceP&(cv2.erode((faceP|neckP).astype('uint8'),np.ones((9,9)))>0)))&(np.arange(H)[:,None]<1226);nk0=cv2.erode(neckP.astype('uint8'),np.ones((25,25)))>0;Image.fromarray(np.where(cv2.dilate(neckP.astype('uint8'),np.ones((3,3)))[...,None]>0,smoothfill(im,nk,900),smoothfill(im,nk,900)).clip(0,255).astype('uint8')).save('neck.png')
 im0=im;im=src
 skin=smoothfill(im,ok);im=im0;far=np.clip(cv2.distanceTransform((~ok).astype('uint8'),2,5)/110,0,1)[...,None];md=np.median(im[600:760,600:780].reshape(-1,3),0);skin=skin*(1-far*.85)+md*far*.85
