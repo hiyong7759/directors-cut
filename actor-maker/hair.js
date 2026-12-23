@@ -52,8 +52,8 @@ export function field(P, base) {
 }
 
 /** 실제로 가닥을 키워 그릴 수 있는 모양으로 만든다 */
-export function growHair(P, body, style, seedFn, bones, traced) {
-  const S = { face: 0.66, ...STYLES[style] }, r = seedFn, F = field(P, body.pos), C = F.C, B = body.pos, tris = [], area = []; let sum = 0;
+export function growHair(P, body, style, seedFn, bones, traced, bare) {
+  const S = { face: 0.66, ...STYLES[style] }, r = seedFn, F0 = bare?.F || field(P, body.pos), F = bare ? { ...F0, head: (x, y, z) => F0.head(x, y, z) + bare.V.extra([x, y, z]) * 0.92 } : F0, C = F.C, B = body.pos, tris = [], area = []; let sum = 0;
   for (let t = 0; t < body.tri.length; t += 3) {
     const v = [0, 1, 2].map((k) => body.vert[body.tri[t + k]] * 3), c = [0, 1, 2].map((k) => (B[v[0] + k] + B[v[1] + k] + B[v[2] + k]) / 3), w = scalp(...c); if (w < 0.3) continue;
     const u = [0, 1, 2].map((k) => P[v[1] + k] - P[v[0] + k]), q = [0, 1, 2].map((k) => P[v[2] + k] - P[v[0] + k]), a = Math.hypot(u[1] * q[2] - u[2] * q[1], u[2] * q[0] - u[0] * q[2], u[0] * q[1] - u[1] * q[0]);
@@ -105,7 +105,7 @@ export function growHair(P, body, style, seedFn, bones, traced) {
 
   const cards = [], guides = []; const add = (path, w, shade, col, puff, root) => cards.push({ path, w, shade, col, puff, root });
   // 앞머리는 따라 그린 가닥 사이를 메워 만들고, 안 보이는 뒷머리만 규칙으로 키운다
-  if (traced) for (const set of [traced.right, traced.left]) {
+  if (traced && !bare) for (const set of [traced.right, traced.left]) {
     const last = set.length - 1, tips = [0.4, 1, 1.75, 2.5, 3.1]; for (let a = 3.6; a < last; a += 0.3 + r() * 0.14) tips.push(a); // 끝은 몇 갈래로 모이고 뿌리 쪽은 고르게 퍼진다
     const at = (l, b, g, c) => mix(set[l][b][c], set[l][b + 1][c], g), spot = (a, w) => { const k = Math.min(last - 1, Math.floor(a)), b = Math.min(set[0].length - 2, Math.floor(w)); return [0, 1, 2, 3].map((c) => mix(at(k, b, w - b, c), at(k + 1, b, w - b, c), a - k)); };
     tips.forEach((tip, n) => {
@@ -142,6 +142,7 @@ export function growHair(P, body, style, seedFn, bones, traced) {
   // 이마 경계의 잔머리
   for (let i = 0, k = 0; k < 160 && i < 9000; i++) { const o = root(); if (traced || o.b[2] < 0.62 || scalp(...o.b) > 0.85) continue; k++; const p = march(o), q = p.map((_, j) => { const f = j * (S.long ? 0.3 : 0.55), a = Math.floor(f); return [0, 1, 2].map((c) => mix(p[a][c], p[Math.min(p.length - 1, a + 1)][c], f - a)); }); add(q, 0.06, 1, 3); }
 
+  if (bare) { const kept = cards.splice(0); for (const c of kept) { const p = bare.trim(c.path); if (p) cards.push({ ...c, path: p }); } }
   // 목 옆으로 삐져나온 다발은 버린다
   if (!S.long) for (let i = cards.length - 1; i >= 0; i--) if (cards[i].path.some((p) => p[1] < C[1] - 0.8 && Math.abs(p[0]) > 0.7)) cards.splice(i, 1);
   const n = cards.length * (SEG + 1) * 2, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), tan = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), idx = new Uint32Array(cards.length * SEG * 6);

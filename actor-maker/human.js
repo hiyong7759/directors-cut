@@ -1,6 +1,7 @@
 // 배우 한 사람을 숫자 묶음으로 받아 3D 사람으로 만든다. 얼굴을 바꾸면 머리카락과 옷도 같은 점을 따라가므로 따로 맞출 일이 없다
 import * as THREE from 'three';
 import { drawFace, AREA } from './face.js';
+import { camera, uniforms, aim, GLSL, LIT, growShell, shellMaterial, volume, trim, pixels } from './photo.js';
 import { growHair, hairMaterial, scalp, STYLES, field } from './hair.js';
 export { STYLES, field, BODY as RAW };
 
@@ -166,12 +167,12 @@ const pores = (() => {
 const softLight = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color;\n#define SOFT\nvec3 wrap = vec3( 0.36, 0.24, 0.21 ); vec3 soft = clamp( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ), 0.0, 1.0 ); vec3 softLight = soft * soft * ( 1.0 + wrap * 0.4 ) * directLight.color;').replace('reflectedLight.directDiffuse += irradiance *', 'reflectedLight.directDiffuse += softLight *')); };
 function skinMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, envMapIntensity: 0.85 }), col = (v) => ({ value: new THREE.Color(v) }), num = (v) => ({ value: v });
-  const u = m.userData.u = { skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0) };
+  const u = m.userData.u = { skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), ...uniforms() };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); softLight(s);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 zone; attribute vec3 front; varying vec4 vZone; varying vec3 vFront;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vFront = front;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 zone; attribute vec3 front, rest, restN; varying vec4 vZone; varying vec3 vFront, vRest, vRestN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vFront = front; vRest = rest; vRestN = restN;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vZone; varying vec3 vFront; uniform float clean, lipOn, lipFade, beard, rough, scalpOn; uniform vec3 skinColor, mean, lip, beardColor; uniform sampler2D lips, pores, paint, tint; uniform float tintOn; float onLip;`)
+      varying vec4 vZone; varying vec3 vFront; uniform float clean, lipOn, lipFade, beard, rough, scalpOn; uniform vec3 skinColor, mean, lip, beardColor; uniform sampler2D lips, pores, paint, tint; uniform float tintOn; float onLip; ${GLSL}`)
       .replace('#include <map_fragment>', `{ vec3 fine = texture2D( map, vMapUv ).rgb / mean, wide = texture2D( map, vMapUv, 4.6 ).rgb / mean; onLip = texture2D( lips, vMapUv ).r;
         // 원본 그림에서는 얼룩과 주름만 가져오고 살색은 따로 고른 색을 쓴다
         float flat_ = clean * ( 1.0 - vZone.z ); vec3 k = mix( fine, mix( vec3( 1.0 ), wide, 0.3 ) * mix( vec3( 1.0 ), fine / max( wide, 0.05 ), 0.25 ), flat_ );
@@ -183,10 +184,13 @@ function skinMaterial() {
         float inner = exp( - pow( ( vFront.y - 6.61 ) / 0.062, 2.0 ) ), shape = smoothstep( 0.25, 0.8, onLip );
         c = mix( c, lip * ( 0.75 + 0.35 * fine.g ), shape * lipOn * mix( 1.0, inner, lipFade ) );
         if ( tintOn > 0.0 ) c *= mix( vec3( 1.0 ), texture2D( tint, f ).rgb * 2.0, tintOn * vFront.z ); vec4 o = texture2D( paint, f ); c = mix( c, o.rgb, o.a * vFront.z );
-        c = mix( c, vec3( 0.10, 0.045, 0.045 ), vZone.w ); // 입안과 눈구멍 안쪽
+        if ( photoOn > 0.5 ) { vec3 n = normalize( vRestN ), flip = vec3( -1.0, 1.0, 1.0 ); vec4 a = lookUp( vRest, n ), b = lookUp( vRest * flip, n * flip ); // 그림에 안 보이는 쪽은 반대쪽을 뒤집어 쓴다
+          float wa = max( smoothstep( -0.3, -0.02, a.a ), ( 1.0 - smoothstep( -0.1, 0.2, b.a ) ) * smoothstep( -0.9, -0.6, a.a ) ), wb = smoothstep( 0.1, 0.45, b.a ) * ( 1.0 - wa ), wc = ( 1.0 - wa ) * ( 1.0 - smoothstep( 0.1, 0.45, b.a ) ), head = smoothstep( 5.95, 6.25, vFront.y ) * step( 0.001, vFront.y );
+          c = mix( plain * mix( vec3( 1.0 ), k, 0.5 ), a.rgb * wa + b.rgb * wb + plain * wc, head ); }
+        c = mix( c, vec3( 0.10, 0.045, 0.045 ), photoOn > 0.5 ? max( vZone.w, 0.0 ) : abs( vZone.w ) ); // 입안과 눈구멍 안쪽
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = scalpOn * vZone.y * 0.5 + rough + 0.12 * ( texture2D( pores, vMapUv * 26.0 ).r - 0.5 ) * ( 1.0 - clean ) - 0.05 * onLip;')
-      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.85 * vZone.w;\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', LIT + ' outgoingLight *= 1.0 - 0.85 * ( photoOn > 0.5 ? max( vZone.w, 0.0 ) : abs( vZone.w ) );\n#include <opaque_fragment>')
       .replace('#include <normal_fragment_maps>', `{ float a = 0.00016 * ( 1.0 - 0.85 * clean ); vec2 q = vMapUv * 26.0; vec3 dx = dFdx( vViewPosition ), dy = dFdy( vViewPosition );
         float h = texture2D( pores, q ).r, hx = texture2D( pores, q + dFdx( q ) ).r - h, hy = texture2D( pores, q + dFdy( q ) ).r - h;
         vec3 r1 = cross( dy, normal ), r2 = cross( normal, dx ); float det = dot( dx, r1 ) * faceDirection;
@@ -201,26 +205,41 @@ const [ZONE, FRONT] = (() => {
     const X = P[v * 3], x = Math.abs(X), y = P[v * 3 + 1], d = P[v * 3 + 2]; f[i * 3] = X; f[i * 3 + 1] = y; if (y < 5.6 || x > 1.2) { z[i * 4 + 2] = x > 3.4 || y < -7 ? 1 : 0; return; }
     const jaw = smooth(6.92, 6.7, y - x * 0.35) * smooth(5.85, 6.25, y) * smooth(0.25, 0.6, d), lipTop = smooth(6.86, 6.78, y) * smooth(1.25, 1.4, d) * smooth(0.5, 0.3, x), side = smooth(0.52, 0.64, x) * smooth(7.35, 7.0, y) * smooth(0.55, 0.75, d) * smooth(6.2, 6.4, y);
     z[i * 4] = clamp(Math.max(jaw, lipTop, side) * (y > 6.92 && x < 0.5 ? 0 : 1)); z[i * 4 + 1] = scalp(X, y, d);
-    const mouth = y > 6.35 && y < 6.9 && x < 0.27 && d < 1.28, socket = x > 0.08 && x < 0.54 && y > 7.08 && y < 7.44 && d < 1.27; z[i * 4 + 3] = mouth || socket ? 1 : y > 6.57 && y < 6.67 && x < 0.275 ? 0.9 * smooth(1.575, 1.525, d + x * x * 2.3) : 0; f[i * 3 + 2] = mouth ? 0 : smooth(0.6, 0.95, d);
+    const mouth = y > 6.35 && y < 6.9 && x < 0.27 && d < 1.28, socket = x > 0.08 && x < 0.54 && y > 7.08 && y < 7.44 && d < 1.27; z[i * 4 + 3] = mouth || socket ? 1 : y > 6.57 && y < 6.67 && x < 0.275 ? -0.9 * smooth(1.575, 1.525, d + x * x * 2.3) : 0; f[i * 3 + 2] = mouth ? 0 : smooth(0.6, 0.95, d);
   });
   return [z, f];
 })();
+/** 얼굴 둘레가 각져 보이지 않게 면 하나를 넷으로 나눈다. 새 점은 두 끝점의 기울기를 따라 둥글게 놓인다 */
+function refine(src, bone, weight, pick) {
+  const n = src.vert.length, vert = [...src.vert], uv = [...src.uv], tri = [], mid = [], made = new Map(), rough = new Set(), key = (a, b) => (a < b ? `${a}/${b}` : `${b}/${a}`), T = src.tri;
+  const cut = (t) => pick(src.vert[T[t]]) && pick(src.vert[T[t + 1]]) && pick(src.vert[T[t + 2]]);
+  for (let t = 0; t < T.length; t += 3) if (!cut(t)) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) rough.add(key(src.vert[T[t + a]], src.vert[T[t + b]]));
+  const half = (a, b) => { const k = key(a, b); let i = made.get(k); if (i === undefined) { i = vert.length; made.set(k, i); vert.push(src.vert[a]); uv.push((uv[a * 2] + uv[b * 2]) / 2, (uv[a * 2 + 1] + uv[b * 2 + 1]) / 2); mid.push(a, b, rough.has(key(src.vert[a], src.vert[b])) ? 0 : 1); } return i; };
+  for (let t = 0; t < T.length; t += 3) { const [a, b, c] = [T[t], T[t + 1], T[t + 2]]; if (!cut(t)) { tri.push(a, b, c); continue; } const x = half(a, b), y = half(b, c), z = half(c, a); tri.push(a, x, z, x, b, y, z, y, c, x, y, z); }
+  return { ...src, vert: Uint32Array.from(vert), uv: Float32Array.from(uv), tri: Uint32Array.from(tri), coarse: T, first: n, mid: Uint32Array.from(mid) };
+}
+// 뼈에 매달린 비율의 합은 꼭 255여야 한다. 조금만 모자라도 점이 눈에 띄게 떠밀린다
+const whole = (w, i) => { w[i] += 255 - w[i] - w[i + 1] - w[i + 2] - w[i + 3]; };
+// 나눈 점의 값은 두 끝점의 가운데다
+const spread = (src, list, k) => { const o = new Float32Array(src.vert.length * k); o.set(list.subarray(0, src.first * k)); for (let i = 0; i < src.mid.length / 3; i++) for (let j = 0; j < k; j++) o[(src.first + i) * k + j] = (o[src.mid[i * 3] * k + j] + o[src.mid[i * 3 + 1] * k + j]) / 2; return o; };
 // 눈꺼풀 가장자리. 기본 얼굴에서 잰 값이고 안쪽에서 바깥쪽 순서다
 const LIDS = { up: [[0.187, 7.281], [0.21, 7.3], [0.237, 7.309], [0.275, 7.322], [0.318, 7.33], [0.352, 7.329], [0.388, 7.322], [0.412, 7.314], [0.43, 7.301], [0.437, 7.288]], low: [[0.187, 7.279], [0.199, 7.265], [0.223, 7.252], [0.26, 7.245], [0.31, 7.241], [0.349, 7.243], [0.384, 7.25], [0.415, 7.265], [0.437, 7.285]] };
 
 /** 눈알은 그림 없이 계산으로 그린다. 눈동자 색과 크기를 자유롭게 바꾸고, 가까이서도 흐려지지 않는다 */
 function eyeMaterial(a) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.32, envMapIntensity: 0.5 }), u = { iris: { value: new THREE.Color(a.irisColor) }, size: { value: a.irisSize }, pores: { value: pores } };
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.32, envMapIntensity: 0.5 }), u = { iris: { value: new THREE.Color(a.irisColor) }, size: { value: a.irisSize }, pores: { value: pores }, ...uniforms() }; aim(u, a.photo ? camera(a.photo.cam) : null, a.photo?.eye || null); m.toneMapped = !a.photo;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ball; attribute vec2 lid; varying vec3 vBall; varying vec2 vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = ball; vLid = lid;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying vec2 vLid; uniform vec3 iris; uniform float size; uniform sampler2D pores;').replace('#include <map_fragment>', `{
+    Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ball; attribute vec2 lid; varying vec3 vBall; varying vec2 vLid; varying vec3 vRest, vRestN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = ball; vLid = lid; vRest = position * 10.0; vRestN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall; varying vec2 vLid; uniform vec3 iris; uniform float size; uniform sampler2D pores;\n' + GLSL).replace('#include <map_fragment>', `{
       vec3 b = normalize( vBall ); float r = length( b.xy ) / size, w = fwidth( r ), ang = atan( b.y, b.x );
       float fib = texture2D( pores, vec2( ang * 1.9, r * 0.35 ) ).g * 0.5 + texture2D( pores, vec2( ang * 0.7 + 0.3, r * 0.12 ) ).g * 0.5;
       vec3 white = mix( vec3( 0.56, 0.52, 0.52 ), vec3( 0.68, 0.42, 0.38 ), smoothstep( 0.72, 1.05, length( vLid * vec2( 0.95, 0.5 ) ) ) * 0.7 );
       vec3 ring = iris * ( 0.55 + 0.9 * fib ) * mix( 1.3, 0.75, smoothstep( 0.35, 0.95, r ) ) * mix( 0.8, 0.5, smoothstep( -0.6, 0.5, b.y / size ) );
       ring *= 1.0 - 0.85 * smoothstep( 0.78, 1.0, r ); ring = mix( vec3( 0.004 ), ring, smoothstep( 0.42 - w, 0.5 + w, r ) );
       vec3 c = b.z > 0.0 ? mix( ring, white, smoothstep( 0.96 - w, 1.05 + w, r ) ) : white;
-      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', `{ vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
+      c *= mix( 1.0, 0.3, smoothstep( 0.0, 0.42, vLid.y ) ); c *= 1.0 - 0.25 * smoothstep( -0.35, -0.7, vLid.y ); if ( photoOn > 0.5 ) { vec3 seen = lookUp( vRest, vRestN ).rgb; float lid = smoothstep( 0.0, 0.16, dot( seen, vec3( 0.333 ) ) ); vec3 dark = mix( vec3( 0.004, 0.0028, 0.0028 ), vec3( 0.009, 0.006, 0.0055 ), smoothstep( 0.2, 0.8, r ) * smoothstep( 0.5, -0.7, b.y / size ) * ( 0.6 + 0.8 * fib ) );
+        c = b.z > 0.0 ? mix( min( dark, seen + 0.004 ), seen, smoothstep( 0.95 - w, 1.03 + w, r ) ) : seen; }
+      diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', LIT + `if ( photoOn > 0.5 ) { vec2 k = normalize( vBall ).xy / size; outgoingLight += vec3( 0.16, 0.17, 0.2 ) * smoothstep( 0.16, 0.02, length( ( k - vec2( 0.06, 0.14 ) ) * vec2( 0.8, 1.2 ) ) ); } else { vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
   }; return m;
 }
 
@@ -252,12 +271,17 @@ export class Human {
     this.bone = Object.fromEntries(this.bones.map((b) => [b.name, b])); this.skeleton = new THREE.Skeleton(this.bones, this.bones.map(() => new THREE.Matrix4()));
     this.canvas = document.createElement('canvas'); this.canvas.width = this.canvas.height = 2048; this.skin = new THREE.CanvasTexture(this.canvas); this.skin.colorSpace = THREE.SRGBColorSpace; this.skin.anisotropy = 8;
     const m = skinMaterial(); m.map = this.skin;
-    this.body = this.mesh({ vert: BODY.vert, uv: BODY.uv, tri: BODY.tri, count: COUNT }, BODY.bone, BODY.weight, m); this.body.geometry.setAttribute('zone', new THREE.BufferAttribute(ZONE, 4)); this.body.geometry.setAttribute('front', new THREE.BufferAttribute(FRONT, 3));
+    const fine = this.fine = refine({ vert: BODY.vert, uv: BODY.uv, tri: BODY.tri, count: COUNT }, BODY.bone, BODY.weight, (v) => v < 13380 && BODY.pos[v * 3 + 1] > 5.0 && Math.abs(BODY.pos[v * 3]) < 1.6);
+    this.body = this.mesh(fine, BODY.bone, BODY.weight, m); this.body.geometry.setAttribute('zone', new THREE.BufferAttribute(spread(fine, ZONE, 4), 4)); this.body.geometry.setAttribute('front', new THREE.BufferAttribute(spread(fine, FRONT, 3), 3));
     this.paint = document.createElement('canvas'); this.paintMap = new THREE.CanvasTexture(this.paint); this.paintMap.colorSpace = THREE.SRGBColorSpace; this.paintMap.anisotropy = 8;
   }
   mesh(src, bone, weight, material) {
     const g = new THREE.BufferGeometry(), n = src.vert.length, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { si[i * 4 + k] = bone[src.vert[i] * 4 + k]; sw[i * 4 + k] = weight[src.vert[i] * 4 + k]; }
+    if (src.mid) for (let i = 0; i < src.mid.length / 3; i++) { // 나눈 점은 두 끝점이 매달린 뼈를 함께 따른다
+      const sum = new Map(); for (const e of [src.mid[i * 3], src.mid[i * 3 + 1]]) for (let k = 0; k < 4; k++) if (sw[e * 4 + k]) sum.set(si[e * 4 + k], (sum.get(si[e * 4 + k]) || 0) + sw[e * 4 + k]);
+      const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((a, b) => a + b[1], 0) || 1; for (let k = 0; k < 4; k++) { si[(src.first + i) * 4 + k] = top[k]?.[0] || 0; sw[(src.first + i) * 4 + k] = Math.round((top[k]?.[1] || 0) / all * 255); } whole(sw, (src.first + i) * 4);
+    }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(src.uv, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true)); g.setIndex(new THREE.BufferAttribute(src.tri, 1));
     const m = new THREE.SkinnedMesh(g, material); m.userData.src = src; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m;
@@ -269,12 +293,16 @@ export class Human {
   }
   // 점 자리를 그림 순서로 옮기고 면이 바라보는 쪽을 다시 잰다
   fill(m, P) {
-    const { vert, tri, count } = m.userData.src, g = m.geometry, p = g.attributes.position.array, nn = g.attributes.normal.array, N = m.userData.n ||= new Float32Array(count * 3); N.fill(0);
+    const { vert, count, mid, first } = m.userData.src, tri = m.userData.src.coarse || m.userData.src.tri, g = m.geometry, p = g.attributes.position.array, nn = g.attributes.normal.array, N = m.userData.n ||= new Float32Array(count * 3); N.fill(0);
     for (let t = 0; t < tri.length; t += 3) {
       const a = vert[tri[t]] * 3, b = vert[tri[t + 1]] * 3, c = vert[tri[t + 2]] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; }
     }
     for (let i = 0; i < vert.length; i++) { const v = vert[i] * 3, l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1; for (let k = 0; k < 3; k++) { p[i * 3 + k] = P[v + k] * M; nn[i * 3 + k] = N[v + k] / l; } }
+    if (mid) for (let i = 0; i < mid.length; i += 3) {
+      const a = mid[i] * 3, b = mid[i + 1] * 3, o = (first + i / 3) * 3, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], ua = (dx * nn[a] + dy * nn[a + 1] + dz * nn[a + 2]) * 0.1875 * mid[i + 2], ub = (dx * nn[b] + dy * nn[b + 1] + dz * nn[b + 2]) * 0.1875 * mid[i + 2]; let l = 0;
+      for (let k = 0; k < 3; k++) { p[o + k] = (p[a + k] + p[b + k]) / 2 - ua * nn[a + k] + ub * nn[b + k]; nn[o + k] = nn[a + k] + nn[b + k]; l += nn[o + k] ** 2; } l = Math.sqrt(l) || 1; for (let k = 0; k < 3; k++) nn[o + k] /= l;
+    }
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
   }
   // 옷과 머리카락의 점은 몸의 세 점에 매달려 있다
@@ -291,9 +319,9 @@ export class Human {
     for (let i = 0; i < src.count; i++) {
       const sum = new Map(); for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) { const q = src.ref[i * 3 + k] * 4 + j, w = BODY.weight[q] * Math.max(0, src.w[i * 3 + k]); if (w) sum.set(BODY.bone[q], (sum.get(BODY.bone[q]) || 0) + w); }
       const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((a, b) => a + b[1], 0) || 1; if (!top.length) top.push([this.bones.indexOf(this.bone.head), 1]);
-      top.forEach(([b, w], j) => { bone[i * 4 + j] = b; weight[i * 4 + j] = Math.round(w / all * 255); }); if (all === 1) weight[i * 4] = 255;
+      top.forEach(([b, w], j) => { bone[i * 4 + j] = b; weight[i * 4 + j] = Math.round(w / all * 255); }); whole(weight, i * 4);
     }
-    const m = this.mesh(src, bone, weight, material); this.worn[slot] = { name, m }; m.renderOrder = { brow: 1, lash: 2 }[slot] || 0;
+    if (slot === 'outfit') Object.assign(src, refine(src, bone, weight, () => true)); const m = this.mesh(src, bone, weight, material); this.worn[slot] = { name, m }; m.renderOrder = { brow: 1, lash: 2 }[slot] || 0;
     if (slot === 'outfit') m.geometry.setAttribute('leg', new THREE.BufferAttribute(legs(src, bone, weight, this.bones), 1));
     if (slot === 'hair' && material.alphaTest) this.twin(m, () => Object.assign(m.material.clone(), { transparent: true, depthWrite: false, alphaTest: 0.03, alphaToCoverage: false })); // 끝이 가는 머리카락은 반투명으로 한 번 더 그린다
     if (slot === 'eyeball') { m.userData.film = src.film; this.twin(m, () => new THREE.MeshStandardMaterial({ color: '#000', roughness: 0.04, envMapIntensity: 1.1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), src.film); }
@@ -326,21 +354,23 @@ export class Human {
     const eye = eyeMaterial(a);
     const wants = [['hair', hair && `hair-${hair.id}`], ['outfit', `outfit-${fit.id}`], ['shoes', `shoes-${shoe.id}`], ['brow', brow && `brow-${brow.id}`], ['lash', `lash-${lash.id}`], ['teeth', `teeth-${LIST.teeth[0].id}`], ['tongue', `tongue-${LIST.tongue[0].id}`], ['eyeball', 'eyeball-eyes']];
     for (let i = 0; i < wants.length; i++) { await this.put(wants[i][0], wants[i][1] || null, [...mats.slice(0, 7), eye][i]); if (late()) return false; }
-    this.worn.lash.m.material.opacity = a.lashOn; this.worn.lash.m.castShadow = this.worn.eyeball.m.castShadow = false;
-    const u = this.body.material.userData.u; u.lips.value = lips; u.skinColor.value.set(a.skin); u.clean.value = a.clean; u.lip.value.set(a.lipColor); u.lipOn.value = a.lip; u.lipFade.value = a.lipFade; u.beard.value = a.beard; u.beardColor.value.copy(dark).multiplyScalar(0.8); u.rough.value = 0.58 - a.shine * 0.24; u.scalpOn.value = a.hair ? 1 : 0.35; u.mean.value.copy(this.mean); u.tint.value = a.tint || null; u.tintOn.value = a.tint ? 1 : 0;
+    this.worn.lash.m.material.opacity = a.lashOn; this.worn.eyeball.m.userData.twin.visible = !a.photo; this.worn.lash.m.castShadow = this.worn.eyeball.m.castShadow = false;
+    const u = this.body.material.userData.u; u.lips.value = lips; u.skinColor.value.set(a.skin); u.clean.value = a.clean; u.lip.value.set(a.lipColor); u.lipOn.value = a.lip; u.lipFade.value = a.lipFade; u.beard.value = a.beard; u.beardColor.value.copy(dark).multiplyScalar(0.8); u.rough.value = 0.58 - a.shine * 0.24; u.scalpOn.value = a.hair ? 1 : 0.35; u.mean.value.copy(this.mean); u.tint.value = a.tint || null; u.tintOn.value = a.tint ? 1 : 0; this.cam = a.photo ? camera(a.photo.cam) : null; aim(u, this.cam, a.photo?.skin || null); this.body.material.toneMapped = !a.photo;
     const faceKey = JSON.stringify([a.browStyle, a.browThick, a.browDark, a.browColor, a.hairColor, a.contour, a.glow, a.blush, a.blushColor, a.shadow, a.shadowColor, a.aegyo, a.fold, a.liner, a.freckle]);
     if (faceKey !== this.faceKey) { this.faceKey = faceKey; drawFace(this.paint, { browColor: `#${dark.getHexString()}`, ...a }, LIDS, seeded(11)); this.paintMap.dispose(); this.paintMap.needsUpdate = true; } u.paint.value = this.paintMap;
     // 옷에 가려진 살은 그리지 않는다. 움직일 때 옷을 뚫고 나오는 것도 막는다
     const hide = new Uint8Array(COUNT); for (const k of ['outfit', 'shoes']) for (const v of this.worn[k].m.userData.src.hide) hide[v] = 1;
-    this.body.geometry.setIndex(new THREE.BufferAttribute(BODY.tri.filter((_, i) => { const t = i - i % 3; return !(hide[BODY.vert[BODY.tri[t]]] && hide[BODY.vert[BODY.tri[t + 1]]] && hide[BODY.vert[BODY.tri[t + 2]]]); }), 1));
-    this.actor = a; this.P = P; this.joints(); this.express(true); this.comb(a); this.stand(); return true;
+    this.body.geometry.setIndex(new THREE.BufferAttribute(this.fine.tri.filter((_, i) => { const { tri, vert } = this.fine, t = i - i % 3; return !(hide[vert[tri[t]]] && hide[vert[tri[t + 1]]] && hide[vert[tri[t + 2]]]); }), 1));
+    this.actor = a; this.P = P; this.joints(); this.fill(this.body, P); for (const [k, from, s] of [['rest', 'position', 10], ['restN', 'normal', 1]]) this.body.geometry.setAttribute(k, new THREE.BufferAttribute(this.body.geometry.attributes[from].array.map((v) => v * s), 3)); this.express(true); this.comb(a); this.stand(); return true;
   }
   /** 직접 키운 머리카락. 얼굴 모양이 바뀌면 새 머리 모양에 맞춰 다시 키운다 */
   comb(a) {
-    const own = STYLES[a.hair], ix = (n) => this.bones.indexOf(this.bone[n]); if (this.hair) { this.root.remove(this.hair, this.hairSoft); this.hair.geometry.dispose(); this.hair = null; } if (!own) return;
-    const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks);
-    const make = (soft) => { const m = new THREE.SkinnedMesh(g, hairMaterial(a.hairColor, soft, seeded(5))); m.frustumCulled = false; m.receiveShadow = false; m.castShadow = !soft; m.renderOrder = soft ? 4 : 0; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m; };
+    const own = STYLES[a.hair], ix = (n) => this.bones.indexOf(this.bone[n]); if (this.hair) { this.root.remove(this.hair, this.hairSoft); this.hair.geometry.dispose(); this.hair = null; } for (const m of this.shell || []) { this.root.remove(m); m.geometry.dispose(); } this.shell = null; if (!own) return;
+    let bare = null, front = null; if (this.cam) { const F = field(this.P, BODY.pos), V = volume(this.cam, F, a.photo.hair.image); front = growShell(this.cam, V, a.photo.hair.image, ix('head'), { P: this.P, tri: BODY.tri, vert: BODY.vert }); bare = { F, V, trim: trim(this.cam, V, front.userData.depth, pixels(a.photo.allow.image, 0)) }; }
+    const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks, bare);
+    const make = (soft) => { const m = new THREE.SkinnedMesh(g, Object.assign(hairMaterial(a.hairColor, soft, seeded(5)), { toneMapped: !this.cam })); m.frustumCulled = false; m.receiveShadow = false; m.castShadow = !soft; m.renderOrder = soft ? 4 : 0; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m; };
     this.hair = make(false); this.hairSoft = make(true);
+    if (front) { const s = front; this.shell = [false, true].map((soft) => { const m = new THREE.SkinnedMesh(s, shellMaterial(a.photo.hair, soft)); m.frustumCulled = false; m.renderOrder = soft ? 6 : 1; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m; }); }
   }
   joints() {
     const P = this.P; this.rest = BODY.meta.bones.map((b) => new V3(...middle(P, b.head)).multiplyScalar(M));
