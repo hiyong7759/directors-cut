@@ -13,5 +13,5 @@ if(v==='ref'){const[a,b,g,u0,v0,sc]=CAM.q,rv=new THREE.Vector3(a,b,g),R=new THRE
 const m=new THREE.Matrix4().multiplyMatrices(h.bone.head.matrixWorld,h.skeleton.boneInverses[h.bones.indexOf(h.bone.head)]);const o=new THREE.Vector3(...CAM.O).multiplyScalar(.1);const cp=new THREE.Vector3(0,0,CAM.D*.1).applyMatrix4(R).add(o);
 c.matrixAutoUpdate=false;c.matrix.copy(m).multiply(new THREE.Matrix4().makeTranslation(cp)).multiply(R);c.matrixWorldNeedsUpdate=true;c.updateMatrixWorld(true);
 const px=u0*k,py=v0*k;c.projectionMatrix.set(2*F/W,0,1-2*px/W,0, 0,2*F/HH,2*py/HH-1,0, 0,0,-(f+n)/(f-n),-2*f*n/(f-n), 0,0,-1,0);c.projectionMatrixInverse.copy(c.projectionMatrix).invert()}
-backdrop(v==='ref'&&a.photo?BACK:null);window.PRE&&PRE(h);r.render(s,c);const i=new Image();i.src=r.domElement.toDataURL('image/jpeg',.92);i.style.float='left';document.body.append(i);await i.decode();return h.tall};window.ready=1;
+backdrop(v==='ref'&&a.photo?BACK:null);window.PRE&&PRE(h);r.render(s,c);const i=new Image();i.src=r.domElement.toDataURL('image/png');i.style.float='left';document.body.append(i);await i.decode();return h.tall};window.ready=1;
 </script>

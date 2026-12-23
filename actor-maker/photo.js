@@ -159,11 +159,11 @@ export function tailor(m, u, map) {
   };
 }
 /** 찍은 자리에서 볼 때 사람의 윤곽을 원본대로 잘라 내고 테두리 색을 원본에서 가져온다. 모델은 면으로 이어져 있어서 그냥 두면 윤곽이 각져 보인다. 다른 자리에서는 아무 일도 하지 않는다 */
-export function trace(m, u, map, soft, push = 0, rest = false) {
+export function trace(m, u, map, soft, push = 0, rest = false, still = u.still) {
   if (m.userData.traced) { m.userData.traced.value = map; return; }
   const old = m.onBeforeCompile, key = m.customProgramCacheKey() + 'trace' + !!soft + push + rest, line = m.userData.traced = { value: map };
   m.onBeforeCompile = (s, r) => { old?.call(m, s, r);
-    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.exact, lineBack: u.headBack });
+    Object.assign(s.uniforms, { lineR: u.refR, lineO: u.refO, lineK: u.refK, line, lineOn: u.exact, lineBack: u.headBack, still });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform mat4 lineBack; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;').replace('#include <project_vertex>', `
         vLine = ${rest ? 'vRest; // 표정을 지으면 윤곽도 얼굴을 따라 움직인다' : '( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;'}
         if ( lineOn > 0.985 ) { // 윤곽 가까이 있는 점은 바깥으로 조금 밀어 둔다. 면이 모자라면 잘라 낼 것이 없다
@@ -172,10 +172,10 @@ export function trace(m, u, map, soft, push = 0, rest = false) {
           vec3 more = transpose( turn ) * vec3( n, 0.0 ) * ${push.toFixed(1)} * smoothstep( 0.88, 0.65, a ) * w / lineK.z * 0.1; transformed += more; vLine += mat3( lineBack * modelMatrix ) * more * 10.0; }
         vHere = ( lineBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0;
         #include <project_vertex>`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform sampler2D line; uniform float lineOn; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLine, vHere; uniform sampler2D line; uniform float lineOn, still; uniform mat3 lineR; uniform vec3 lineO; uniform vec4 lineK;')
       .replace('#include <tonemapping_fragment>', `if ( lineOn > 0.985 ) { vec3 q = lineR * ( vLine - lineO ); float w = lineK.w - q.z; vec2 at = vec2( lineK.x + lineK.z * q.x / w, lineK.y - lineK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 );
         if ( at.x > ${17 / SIZE[0]} && at.x < ${1025 / SIZE[0]} && at.y > ${16 / SIZE[1]} && at.y < ${1234 / SIZE[1]} ) { vec4 c = texture2D( line, vec2( at.x, 1.0 - at.y ) ); if ( c.a < 0.25 ) { ${rest ? 'vec3 h = lineR * ( vHere - lineO ); float t = lineK.w - h.z; vec2 to = vec2( lineK.x + lineK.z * h.x / t, lineK.y - lineK.z * h.y / t ) / vec2( ' + SIZE[0] + '.0, ' + SIZE[1] + '.0 ); if ( texture2D( line, vec2( to.x, 1.0 - to.y ) ).a < 0.97 ) discard; c.a = 1.0; // 벌린 입 안쪽처럼 얼굴 한가운데 보이는 살은 자르지 않는다' : 'discard;'}
-          } float on = c.a > 0.88 && c.a < 0.96 ? 1.0 : 1.0 - smoothstep( 0.72, 0.88, c.a ); on *= smoothstep( 0.985, 0.996, lineOn ); // 0.9 언저리는 안쪽 선을 뜻한다
+          } float on = c.a > 0.88 && c.a < 0.96 ? 1.0 : 1.0 - smoothstep( 0.72, 0.88, c.a ); on = max( on, still ) * smoothstep( 0.985, 0.996, lineOn ); // 0.9 언저리는 안쪽 선을 뜻한다. 가만히 있는 얼굴은 어디나 그림 색 그대로다
         gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, on );${soft ? ' gl_FragColor.a = mix( gl_FragColor.a, 1.0, on );' : ''} } }
         #include <tonemapping_fragment>`); };
   m.customProgramCacheKey = () => key; m.needsUpdate = true;

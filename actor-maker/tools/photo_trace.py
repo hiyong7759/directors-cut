@@ -30,5 +30,5 @@ v=p.copy();e=sky^nd.binary_erosion(sky);v[e]=[255,0,0];Image.fromarray(v.astype(
 # 귀 위쪽에서 머리카락과 귀 사이가 비지 않게 머리카락을 귀 쪽으로 조금 늘인다
 h=np.asarray(Image.open(f'{D}/hair.png')).astype('f4').copy();PX,PY=160,260;
 for (v0,v1,u0,u1) in ((505,575,955,1012),(14,160,900,1026),(60,320,30,110)):
-    r=h[PY+v0:PY+v1,PX+u0:PX+u1];solid=r[...,3]>235;ds,(iy,ix)=nd.distance_transform_edt(~solid,return_indices=True);m=(ds<(9 if v0>400 else 6))&~solid&~sky[v0:v1,u0:u1];r[m]=np.dstack([r[...,:3],np.full(r.shape[:2],255.)])[iy,ix][m]
+    r=h[PY+v0:PY+v1,PX+u0:PX+u1];solid=r[...,3]>235;ds,(iy,ix)=nd.distance_transform_edt(~solid,return_indices=True);m=(ds<(24 if v0>400 else 6))&~solid&~sky[v0:v1,u0:u1];r[m]=np.dstack([r[...,:3],np.full(r.shape[:2],255.)])[iy,ix][m]
 Image.fromarray(h.clip(0,255).astype('uint8')).save(f'{D}/hair.png')
