@@ -228,7 +228,7 @@ function skinMaterial() {
           vec3 n = normalize( vRestN ); float away = 1.0 - smoothstep( 0.3, 0.8, facing ), z = vFront.z, y = vFront.y, l = dot( c, vec3( 0.3, 0.59, 0.11 ) );
           float ear = smoothstep( 0.63, 0.69, vFront.x ) * smoothstep( 0.24, 0.0, z ) * smoothstep( 6.62, 6.72, y ) * smoothstep( 7.8, 7.7, y );
           float cheek = ( vFront.x > 0.0 ? 1.0 : ( 1.0 - smoothstep( 0.6, 0.66, - vFront.x ) * smoothstep( 0.34, 0.2, z ) * smoothstep( 6.55, 6.68, y ) ) ) * smoothstep( 0.36, 0.56, abs( vFront.x ) ) * smoothstep( 1.22, 0.92, z ) * smoothstep( -0.1, 0.05, z ) * smoothstep( 5.98, 6.3, y - 0.12 * z ) * smoothstep( 7.35, 7.1, y ) * smoothstep( 0.05, 0.12, l );
-          vec3 side = mix( vec3( 0.342, 0.259, 0.249 ), vec3( 0.412, 0.313, 0.305 ), smoothstep( 0.15, 1.05, z ) ) * mix( 0.72, 1.0, smoothstep( 6.05, 6.6, y - 0.15 * z ) );
+          vec3 side = mix( vec3( 0.342, 0.258, 0.252 ), vec3( 0.388, 0.291, 0.29 ), smoothstep( 0.0, 1.3, vRest.z ) ) * mix( 0.72, 1.0, smoothstep( 6.05, 6.6, y - 0.15 * z ) );
           float k = 0.5 + 0.62 * clamp( dot( n, vec3( 0.55, 0.3, 0.78 ) ), 0.0, 1.0 ) - 0.3 * smoothstep( 0.1, 0.8, -n.x ) - 0.12 * smoothstep( 0.2, 0.9, -n.y );
           c = mix( c, side, cheek * away ); c = mix( c, vec3( 0.375, 0.277, 0.265 ) * k, ear * away ); }
         if ( photoOn > 0.5 && facing < 0.99 && abs( vFront.x ) > 0.6 && vFront.y > 6.55 && vFront.y < 7.85 ) { float l = dot( c, vec3( 0.3, 0.59, 0.11 ) ); c = mix( c, vec3( 1.32, 0.9, 0.87 ) * min( l, 0.3 ), smoothstep( -0.02, 0.03, c.b - c.r * 0.86 ) * ( 1.0 - smoothstep( 0.9, 0.99, facing ) ) ); } // 귓바퀴 끝에 묻은 배경의 푸른빛을 살빛으로 바꾼다
