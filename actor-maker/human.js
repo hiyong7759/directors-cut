@@ -398,7 +398,7 @@ export class Human {
     const put = (g, make) => [false, true].map((soft) => { const m = new THREE.SkinnedMesh(g, make(soft)); m.frustumCulled = false; m.receiveShadow = false; m.castShadow = !soft; m.renderOrder = soft ? 4 : 0; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m; });
     if (this.cam) { // 그림을 비추는 배우는 머리카락도 그림에서 가져온다
       const F = field(this.P, BODY.pos), map = a.photo.hair, V = volume(this.cam, F, map.image), at = ix('head'), depth = fleshDepth(this.cam, map.image, { P: this.P, tri: BODY.tri, vert: BODY.vert });
-      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]), (soft) => shellMaterial(map, soft, true)), ...put(front, (soft) => shellMaterial(map, soft)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true))]; this.shell[3].renderOrder = 6; return;
+      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]), (soft) => shellMaterial(map, soft, true)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true))]; this.shell[3].renderOrder = 6; return;
     }
     const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks); [this.hair, this.hairSoft] = put(g, (soft) => hairMaterial(a.hairColor, soft, seeded(5)));
   }
