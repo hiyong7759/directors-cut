@@ -407,7 +407,7 @@ export class Human {
     if (this.cam) { // 그림을 비추는 배우는 머리카락도 그림에서 가져온다
       const F = field(this.P, BODY.pos), map = a.photo.hair, V = volume(this.cam, F, map.image), at = ix('head'), depth = fleshDepth(this.cam, map.image, { P: this.P, tri: BODY.tri, vert: BODY.vert });
       const back = growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]); if (a.nape) { const p = back.attributes.position.array, q = Float32Array.from(p, (x) => x / M); drape(this.cam, q, a.nape); q.forEach((x, i) => { p[i] = x * M; }); } // 목을 옮긴 만큼 뒷머리도 옮겨야 목이 뚫고 나오지 않는다
-      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true))]; this.shell[3].renderOrder = 6; return;
+      const front = growShell(this.cam, V, map.image, at, depth); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing)), ...put(flipSide(this.cam, V, F, front, depth), (soft) => shellMaterial(map, soft, false, true))]; this.shell[3].renderOrder = 6; return;
     }
     const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks); [this.hair, this.hairSoft] = put(g, (soft) => hairMaterial(a.hairColor, soft, seeded(5)));
   }
