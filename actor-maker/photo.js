@@ -84,7 +84,7 @@ export function flipSide(cam, V, F, front, depth) {
     for (let t = 0; t < 16; t++) { const [u, v] = cam.see(p); if (!(u > 0 && v > -70 && v < 545 && V.a(u, v) < 0.6 && depth.at(u, v) > 90)) break; for (const q of [0, 1, 2]) p[q] = C[q] + (p[q] - C[q]) * 0.985; }
     const [u, v] = cam.see(p), far = Math.hypot(...[0, 1, 2].map((q) => cam.eye[q] - p[q])), flesh = depth.at(u, v), face = [0, 1, 2].reduce((s, q) => s + d[q] / r * (cam.eye[q] - p[q]), 0) / far;
     // 찍은 자리에서 보이는 데는 그림에 머리카락이 있을 때만 남긴다
-    const shown = far < flesh + 0.03, strip = v > 480 && v < 780 && u < 200 && u > 122 && p[0] > -1.06;
+    const shown = far < flesh + 0.03, strip = v > 480 && v < 780 && u < 200 && u > 122 && p[0] > -1.06 && !(p[2] > 1.1 && v > 490);
     keep[k] = strip ? 1 : shown ? (V.a(u, v) > 0.6 && face < 0.3 ? 1 : 0) : 1; pos.set(p.map((x) => x * 0.1), k * 3);
   }
   const t = front.index.array; for (let k = 0; k < t.length; k += 3) if (keep[t[k]] && keep[t[k + 1]] && keep[t[k + 2]]) idx.push(t[k], t[k + 2], t[k + 1]);
