@@ -146,7 +146,8 @@ export function tailor(m, u, map) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vAtN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position * 10.0; vAtN = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vAtN; uniform sampler2D shirt; uniform mat3 refR; uniform vec3 refO; uniform vec4 refK;')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        { vec3 q = refR * ( vAt - refO ); float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); at = clamp( at, 0.0, 1.0 ); at.y = 1.0 - at.y; vec4 c = texture2D( shirt, at );
-          float f = abs( dot( refR * normalize( vAtN ), normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, clamp( c.a * 2.0 - 1.0, 0.0, 1.0 ) * smoothstep( 0.05, 0.3, f ) ); }`);
+        { vec3 q = refR * ( vAt - refO ); float w = refK.w - q.z; vec2 at = vec2( refK.x + refK.z * q.x / w, refK.y - refK.z * q.y / w ) / vec2( ${SIZE[0]}.0, ${SIZE[1]}.0 ); vec2 off = max( max( - at, at - 1.0 ), 0.0 ); at = clamp( at, 0.0, 1.0 ); at.y = 1.0 - at.y; vec4 c = texture2D( shirt, at ); float near = 1.0 - smoothstep( 0.0, 0.05, length( off ) ); // 그림 밖으로 색이 끌려 나가지 않게 한다
+         
+          float f = abs( dot( refR * normalize( vAtN ), normalize( vec3( 0.0, 0.0, refK.w ) - q ) ) ); gl_FragColor.rgb = mix( gl_FragColor.rgb, c.rgb, near * clamp( c.a * 2.0 - 1.0, 0.0, 1.0 ) * smoothstep( 0.05, 0.3, f ) ); }`);
   };
 }
