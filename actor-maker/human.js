@@ -451,7 +451,7 @@ function eyeMaterial(a, exact, headBack, facing, stare, droop) {
 export const POSES = {
   서기: { upperarm: [0.17, -1, -0.02], lowerarm: [0.07, -1, 0.17], thigh: [0.05, -1, 0], calf: [0.02, -1, -0.04] },
   '짝다리': { upperarm: [0.2, -1, -0.05], lowerarm: [0.1, -1, 0.2], thigh: [0.09, -1, 0.05], calf: [0.02, -1, -0.12], right: { upperarm: [0.62, -0.78, -0.22], lowerarm: [-0.86, -0.42, 0.36] }, hips: -0.05 },
-  앉기: { upperarm: [0.14, -1, 0.2], lowerarm: [-0.1, -0.28, 0.94], thigh: [0.14, -0.06, 1], calf: [0.03, -1, 0.02] },
+  앉기: { upperarm: [0.14, -1, 0.2], lowerarm: [-0.16, -0.235, 0.95], palm: 1.25, thigh: [0.14, -0.06, 1], calf: [0.03, -1, 0.02] },
   걷기: { upperarm: [0.12, -1, 0.28], lowerarm: [0.0, -0.9, 0.5], thigh: [0.03, -1, -0.32], calf: [0.02, -1, -0.62], right: { upperarm: [0.12, -1, -0.38], lowerarm: [0.04, -1, 0.02], thigh: [0.03, -1, 0.42], calf: [0.02, -1, 0.08] } },
 };
 
@@ -708,6 +708,8 @@ export class Human {
       for (const [a, b] of [['upperarm', 'lowerarm'], ['thigh', 'calf']]) {
         const c = b === 'lowerarm' ? 'hand' : 'foot', from = at(`${b}_${s}`).clone().sub(at(`${a}_${s}`)).normalize(), next = at(`${c}_${s}`).clone().sub(at(`${b}_${s}`)).normalize();
         const w = way[a], x = way[b], q1 = new Q().setFromUnitVectors(from, new V3(w[0] * d, w[1], w[2]).normalize()), q2 = new Q().setFromUnitVectors(next.applyQuaternion(q1), new V3(x[0] * d, x[1], x[2]).normalize()).multiply(q1);
+        const over = c === 'hand' && way.palm ? (f) => new Q().setFromAxisAngle(new V3(x[0] * d, x[1], x[2]).normalize(), way.palm * d * f) : null; // 무릎에 얹은 손은 손바닥이 아래를 봐야 손가락이 허벅지에 파묻히지 않는다. 팔뚝과 손목이 나눠 돈다
+        if (over) { const w2 = over(0.45).multiply(q2); this.bone[`hand_${s}`].quaternion.copy(w2.clone().invert().multiply(over(1)).multiply(q2)); q2.copy(w2); }
         this.bone[`${a}_${s}`].quaternion.copy(q1); this.bone[`${b}_${s}`].quaternion.copy(q1.clone().invert().multiply(q2));
         if (c === 'foot') this.bone[`foot_${s}`].quaternion.copy(q2.clone().invert());
       }
