@@ -1,7 +1,7 @@
 // 배우 한 사람을 숫자 묶음으로 받아 3D 사람으로 만든다. 얼굴을 바꾸면 머리카락과 옷도 같은 점을 따라가므로 따로 맞출 일이 없다
 import * as THREE from 'three';
 import { drawFace, AREA } from './face.js';
-import { camera, uniforms, aim, GLSL, GRAIN, LIT, growShell, shellMaterial, volume, growBack, flipSide, hem, fleshDepth, pixels, drape, tailor, trace } from './photo.js';
+import { camera, uniforms, aim, GLSL, GRAIN, LIT, growShell, growWisps, shellMaterial, volume, growBack, flipSide, hem, fleshDepth, pixels, drape, tailor, trace } from './photo.js';
 import { growHair, hairMaterial, scalp, STYLES, field } from './hair.js';
 export { STYLES, field, BODY as RAW };
 
@@ -595,12 +595,12 @@ export class Human {
   }
   /** 직접 키운 머리카락. 얼굴 모양이 바뀌면 새 머리 모양에 맞춰 다시 키운다 */
   comb(a) {
-    const own = STYLES[a.hair], ix = (n) => this.bones.indexOf(this.bone[n]); if (this.hair) { this.root.remove(this.hair, this.hairSoft); this.hair.geometry.dispose(); this.hair = null; } for (const m of this.shell || []) { this.root.remove(m); m.geometry.dispose(); } this.shell = null; if (!own) return;
+    const own = STYLES[a.hair], ix = (n) => this.bones.indexOf(this.bone[n]); if (this.hair) { this.root.remove(this.hair, this.hairSoft); this.hair.geometry.dispose(); this.hair = null; } for (const m of this.shell || []) { this.root.remove(m); m.geometry.dispose(); } this.shell = null; if (this.wisps) { this.root.remove(this.wisps); this.wisps.geometry.dispose(); this.wisps = null; } if (!own) return;
     const put = (g, make) => [false, true].map((soft) => { const m = new THREE.SkinnedMesh(g, make(soft)); m.frustumCulled = false; m.receiveShadow = false; m.castShadow = !soft; m.renderOrder = soft ? 4 : 0; m.bind(this.skeleton, new THREE.Matrix4()); this.root.add(m); return m; });
     if (this.cam) { // 그림을 비추는 배우는 머리카락도 그림에서 가져온다
       const F = field(this.P, BODY.pos), map = a.photo.hair, V = volume(this.cam, F, map.image), at = ix('head'), depth = fleshDepth(this.cam, map.image, { P: this.P, tri: BODY.tri, vert: BODY.vert });
       const back = growBack(this.cam, V, F, map.image, at, depth, [this.P[12012 * 3 + 1], this.P[12053 * 3 + 1]]); if (a.nape) { const p = back.attributes.position.array, q = Float32Array.from(p, (x) => x / M); drape(this.cam, q, a.nape); q.forEach((x, i) => { p[i] = x * M; }); } // 목을 옮긴 만큼 뒷머리도 옮겨야 목이 뚫고 나오지 않는다
-      this.body.material.userData.u.crown.value.set(...F.C); const front = growShell(this.cam, V, map.image, at, depth), flip = flipSide(this.cam, V, F, front, depth); hem(front, V, F, map.image, back); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing, F.C)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing, F.C)), ...put(flip, (soft) => shellMaterial(map, soft, false, true, this.body.material.userData.u.facing, F.C))]; this.shell[3].renderOrder = 6; return;
+      this.body.material.userData.u.crown.value.set(...F.C); const front = growShell(this.cam, V, map.image, at, depth), flip = flipSide(this.cam, V, F, front, depth); hem(front, V, F, map.image, back); this.shell = [...put(back, (soft) => shellMaterial(map, soft, true, false, this.body.material.userData.u.facing, F.C)), ...put(front, (soft) => shellMaterial(map, soft, false, false, this.body.material.userData.u.facing, F.C)), ...put(flip, (soft) => shellMaterial(map, soft, false, true, this.body.material.userData.u.facing, F.C))]; this.shell[3].renderOrder = 6; { const { g, m } = growWisps(back, F.C, at, seeded(11), this.body.material.userData.u.facing, map), w = this.wisps = new THREE.SkinnedMesh(g, m); w.frustumCulled = false; w.bind(this.skeleton, new THREE.Matrix4()); this.root.add(w); } return;
     }
     const g = growHair(this.P, BODY, a.hair, seeded(a.seed + 1), { head: ix('head'), neck: ix('neck_01'), spine: ix('spine_03') }, this.locks); [this.hair, this.hairSoft] = put(g, (soft) => hairMaterial(a.hairColor, soft, seeded(5)));
   }
