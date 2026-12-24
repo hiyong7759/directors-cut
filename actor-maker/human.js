@@ -318,6 +318,15 @@ function buried(p, tri) {
   for (let i = 0; i < out.length; i++) { const x = Math.round((p[i * 3] - X) / S), y = Math.round((p[i * 3 + 1] - Y) / S), z = p[i * 3 + 2]; if (z < 0.6 || p[i * 3 + 1] < 8.2 || Math.abs(p[i * 3]) > (p[i * 3 + 1] < 8.45 ? 0.46 : 0.62) || p[i * 3 + 1] > 8.45 && z < 1.0 || x < 1 || y < 1 || x > W - 2 || y > H - 2) continue; let low = 9; for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) low = Math.min(low, top[(y + j) * W + x + k]); out[i] = smooth(0.06, 0.14, low - z); }
   return out;
 }
+/** 천이 끝나는 선은 면의 방향만으로는 둥글어지지 않는다. 선을 따라 앞뒤 점을 찾아 두고 나눈 점을 그 곡선 위에 놓는다 */
+function rims(src) {
+  const T = src.tri, name = Array.from(src.vert), ids = new Map(), M = 1e6, pair = (x, y) => (x < y ? x * M + y : y * M + x);
+  if (src.mid) for (let i = src.first; i < src.vert.length; i++) { const e = (i - src.first) * 3, k = pair(name[src.mid[e]], name[src.mid[e + 1]]); if (!ids.has(k)) ids.set(k, src.count + ids.size); name[i] = ids.get(k); } // 그림 이음매에서 겹친 점은 같은 이름으로 묶는다
+  const seen = new Map(), next = new Map(), one = new Map();
+  for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const x = name[T[t + e]], y = name[T[t + (e + 1) % 3]], k = pair(x, y); seen.set(k, (seen.get(k) || 0) + 1); one.set(x, T[t + e]); }
+  for (const [k, n] of seen) if (n === 1) { const x = Math.floor(k / M), y = k % M; for (const [p, q] of [[x, y], [y, x]]) next.set(p, [...(next.get(p) || []), q]); }
+  return (a, b) => { const x = name[a], y = name[b]; if (seen.get(pair(x, y)) !== 1) return [-1, -1]; const p = next.get(x).filter((v) => v !== y), q = next.get(y).filter((v) => v !== x); return p.length === 1 && q.length === 1 ? [one.get(p[0]), one.get(q[0])] : [-1, -1]; };
+}
 function refine(src, bone, weight, pick) {
   const n = src.vert.length, vert = [...src.vert], uv = [...src.uv], tri = [], mid = [], made = new Map(), rough = new Set(), key = (a, b) => (a < b ? `${a}/${b}` : `${b}/${a}`), T = src.tri;
   const cut = (t) => pick(src.vert[T[t]]) && pick(src.vert[T[t + 1]]) && pick(src.vert[T[t + 2]]);
@@ -464,7 +473,7 @@ export class Human {
   }
   // 점 자리를 그림 순서로 옮기고 면이 바라보는 쪽을 다시 잰다
   fill(m, P, fresh) {
-    const { vert, count, mid, first } = m.userData.src, tri = m.userData.src.coarse || m.userData.src.tri, g = m.geometry, p = g.attributes.position.array, nn = g.attributes.normal.array, N = m.userData.n ||= new Float32Array(count * 3); N.fill(0);
+    const { vert, count, mid, first, bend } = m.userData.src, tri = m.userData.src.coarse || m.userData.src.tri, g = m.geometry, p = g.attributes.position.array, nn = g.attributes.normal.array, N = m.userData.n ||= new Float32Array(count * 3); N.fill(0);
     for (let t = 0; t < tri.length; t += 3) {
       const a = vert[tri[t]] * 3, b = vert[tri[t + 1]] * 3, c = vert[tri[t + 2]] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; }
@@ -473,6 +482,7 @@ export class Human {
     if (mid) for (let i = 0; i < mid.length; i += 3) {
       const a = mid[i] * 3, b = mid[i + 1] * 3, o = (first + i / 3) * 3, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], ua = (dx * nn[a] + dy * nn[a + 1] + dz * nn[a + 2]) * 0.1875 * mid[i + 2], ub = (dx * nn[b] + dy * nn[b + 1] + dz * nn[b + 2]) * 0.1875 * mid[i + 2]; let l = 0;
       for (let k = 0; k < 3; k++) { p[o + k] = (p[a + k] + p[b + k]) / 2 - ua * nn[a + k] + ub * nn[b + k]; nn[o + k] = nn[a + k] + nn[b + k]; l += nn[o + k] ** 2; } l = Math.sqrt(l) || 1; for (let k = 0; k < 3; k++) nn[o + k] /= l;
+      if (bend && bend[i / 3 * 2] >= 0) { const c = bend[i / 3 * 2] * 3, d = bend[i / 3 * 2 + 1] * 3; for (let k = 0; k < 3; k++) p[o + k] = (p[a + k] + p[b + k]) * 0.5625 - (p[c + k] + p[d + k]) * 0.0625; }
     }
     const s = m.userData.src; if (s.soft) { // 귀는 표정에 따라 움직이지 않으므로 얼굴을 새로 만들 때만 펴고 그 뒤로는 옮겨 적는다
       if (fresh || !s.kept) { round(s, p, nn); s.kept = s.soft.map((g) => [...p.subarray(g.one * 3, g.one * 3 + 3), ...nn.subarray(g.one * 3, g.one * 3 + 3)]); }
@@ -495,7 +505,11 @@ export class Human {
       const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((a, b) => a + b[1], 0) || 1; if (!top.length) top.push([this.bones.indexOf(this.bone.head), 1]);
       top.forEach(([b, w], j) => { bone[i * 4 + j] = b; weight[i * 4 + j] = Math.round(w / all * 255); }); whole(weight, i * 4);
     }
-    if (slot === 'outfit') Object.assign(src, refine(src, bone, weight, () => true)); const m = this.mesh(src, bone, weight, material); this.worn[slot] = { name, m }; m.renderOrder = { brow: 1, lash: 2 }[slot] || 0;
+    if (slot === 'outfit') { // 옷은 점이 성겨 깃과 어깨가 각져 보인다. 두 번 나누고 트인 선은 곡선으로 잇는다
+      const bend = []; for (let n = 0; n < 2; n++) { const rim = rims(src), old = src.vert.length, more = n ? again(src, this.fit(src, BODY.pos), () => true) : refine(src, bone, weight, () => true); Object.assign(src, more, { soft: null, faces: null }); for (let i = (old - src.first) * 3; i < src.mid.length; i += 3) bend.push(...rim(src.mid[i], src.mid[i + 1])); }
+      src.bend = Int32Array.from(bend);
+    }
+    const m = this.mesh(src, bone, weight, material); this.worn[slot] = { name, m }; m.renderOrder = { brow: 1, lash: 2 }[slot] || 0;
     if (slot === 'outfit') m.geometry.setAttribute('leg', new THREE.BufferAttribute(legs(src, bone, weight, this.bones), 1));
     if (slot === 'hair' && material.alphaTest) this.twin(m, () => Object.assign(m.material.clone(), { transparent: true, depthWrite: false, alphaTest: 0.03, alphaToCoverage: false })); // 끝이 가는 머리카락은 반투명으로 한 번 더 그린다
     if (slot === 'eyeball') { m.userData.film = src.film; this.twin(m, () => new THREE.MeshStandardMaterial({ color: '#000', roughness: 0.04, envMapIntensity: 1.1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), src.film); }
@@ -619,6 +633,10 @@ export class Human {
       sum.fill(0); n.fill(0); for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const a = src.vert[T[t + e]], b = src.vert[T[t + (e + 1) % 3]]; for (const [p, q] of [[a, b], [b, a]]) { n[p]++; for (let c = 0; c < 3; c++) sum[p * 3 + c] += out[q * 3 + c]; } }
       const s = k % 2 ? -0.34 : 0.33; for (let i = 0; i < src.count; i++) { const w = n[i] ? smooth(neck, neck + 0.5, out[i * 3 + 1]) * s : 0; if (w) for (let c = 0; c < 3; c++) out[i * 3 + c] += (sum[i * 3 + c] / n[i] - out[i * 3 + c]) * w; }
     }
+    // 앞섶과 깃의 가장자리는 물결치지 않게 선을 따라 한 번 더 편다. 깃 끝처럼 뾰족한 곳은 둔다
+    const edge = src.edge ||= (() => { const seen = new Map(), near = new Map(); for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const a = src.vert[T[t + e]], b = src.vert[T[t + (e + 1) % 3]], k = a < b ? a * 1e6 + b : b * 1e6 + a; seen.set(k, (seen.get(k) || 0) + 1); } for (const [k, c] of seen) if (c === 1) { const a = Math.floor(k / 1e6), b = k % 1e6; near.set(a, [...(near.get(a) || []), b]); near.set(b, [...(near.get(b) || []), a]); } return [...near].filter(([, v]) => v.length === 2); })();
+    const pt = (i) => [out[i * 3], out[i * 3 + 1], out[i * 3 + 2]], sharp = edge.map(([i, [a, b]]) => { const p = pt(i), u = pt(a).map((v, k) => v - p[k]), v = pt(b).map((x, k) => x - p[k]), c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) || 1); return smooth(0.1, -0.3, c) * smooth(neck - 1.6, neck - 1.2, p[1]); });
+    for (let k = 0; k < 40; k++) { const s = k % 2 ? -0.52 : 0.5, to = edge.map(([i, [a, b]], j) => [0, 1, 2].map((c) => out[i * 3 + c] + ((out[a * 3 + c] + out[b * 3 + c]) / 2 - out[i * 3 + c]) * s * sharp[j])); edge.forEach(([i], j) => { for (let c = 0; c < 3; c++) out[i * 3 + c] = to[j][c]; }); }
     if (this.cam && this.actor.drape) drape(this.cam, out, this.actor.drape);
   }
   eyeSize(out) { let m = 0; for (let i = 0; i < out.length; i += 3) { const c = this.eyes[out[i] > 0 ? 0 : 1]; m = Math.max(m, Math.hypot(out[i] - c[0], out[i + 1] - c[1])); } return m; }
