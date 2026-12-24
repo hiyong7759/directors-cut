@@ -193,7 +193,7 @@ function skinMaterial() {
   const u = m.userData.u = { eyePhoto: { value: null }, facing: { value: 0 }, exact: { value: 0 }, still: { value: 0 }, stare: { value: 0 }, headBack: { value: new THREE.Matrix4() }, seat: { value: new THREE.Matrix3() }, crown: { value: new THREE.Vector3() }, shut: { value: 0 }, skinColor: col('#e8c9b8'), mean: col('#c9a184'), clean: num(0.7), lip: col('#a03c46'), lipOn: num(0), lipFade: num(0.5), beard: num(0), beardColor: col('#1c1714'), scalpOn: num(1), rough: num(0.5), lips: num(null), pores: num(pores), paint: num(null), tint: num(null), tintOn: num(0), gape: num(0), ...uniforms() };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); softLight(s);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float facing; uniform mat4 headBack; attribute vec4 zone; attribute float neck; attribute vec2 lidShare; attribute float inner; centroid varying float vInner; centroid varying float vNeck; centroid varying vec2 vLidShare; attribute vec3 front, rest, restN, twin, twinN; centroid varying vec4 vZone; centroid varying vec3 vFront, vRest, vRestN, vTwin, vTwinN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vInner = inner; vNeck = neck; vLidShare = lidShare; vFront = front; vRest = rest; vRestN = restN; vTwin = twin; vTwinN = twinN;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvRest = mix( vRest, ( headBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0, neck * smoothstep( 0.9, 1.0, facing ) ); // 목은 고개와 다르게 돌아가므로 찍은 자리에서는 보이는 자리대로 그림을 얹는다');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float facing; uniform mat4 headBack; attribute vec4 zone; attribute float neck; attribute vec2 lidShare; attribute float inner; centroid varying float vInner; centroid varying float vNeck; centroid varying vec2 vLidShare; attribute vec3 front, rest, restN, twin, twinN, ear, earN; centroid varying vec4 vZone; centroid varying vec3 vFront, vRest, vRestN, vTwin, vTwinN;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = mix( objectNormal, earN, 1.0 - smoothstep( 0.05, 0.45, facing ) );').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone = zone; vInner = inner; vNeck = neck; vLidShare = lidShare; vFront = front; { float side = 1.0 - smoothstep( 0.05, 0.45, facing ); transformed += ear * side; vRest = rest + ear * side * 10.0; vRestN = mix( restN, earN, side ); } vTwin = twin; vTwinN = twinN;').replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvRest = mix( vRest, ( headBack * modelMatrix * vec4( transformed, 1.0 ) ).xyz * 10.0, neck * smoothstep( 0.9, 1.0, facing ) ); // 목은 고개와 다르게 돌아가므로 찍은 자리에서는 보이는 자리대로 그림을 얹는다');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       centroid varying vec4 vZone; centroid varying float vInner; centroid varying float vNeck; centroid varying vec2 vLidShare; uniform float shut; uniform vec3 crown; ${GRAIN} centroid varying vec3 vFront, vTwin, vTwinN; uniform float exact, stare, facing, clean, gape, lipOn, lipFade, beard, rough, scalpOn; uniform vec3 skinColor, mean, lip, beardColor; uniform sampler2D lips, pores, paint, tint, eyePhoto; uniform float tintOn; float onLip; ${GLSL}`)
       .replace('#include <map_fragment>', `{ vec3 fine = texture2D( map, vMapUv ).rgb / mean, wide = texture2D( map, vMapUv, 4.6 ).rgb / mean; onLip = texture2D( lips, vMapUv ).r;
@@ -255,6 +255,13 @@ function skinMaterial() {
           float scalp = max( smoothstep( -0.768, -0.752, vFront.x ), smoothstep( 7.4, 7.44, vFront.y ) ); /* 귓바퀴가 아니라 두피인 곳. 귀에 머리를 칠하면 귀 위가 톱니처럼 잘려 보인다 */
           c = mix( c, rear, scalp * smoothstep( 7.2, 7.26, vFront.y + tip * smoothstep( 0.4, 0.25, z ) - 0.07 * smoothstep( 0.25, 0.4, z ) ) * smoothstep( -0.45, -0.55, vRest.x ) * smoothstep( -0.65, -0.55, z ) * smoothstep( 0.7, 0.6, z ) * ( 1.0 - smoothstep( 0.8, 0.95, facing ) ) ); /* 귀 바로 위. 귀 뿌리까지 머리를 채운다 */
           { float l = dot( c, vec3( 0.333 ) ), on = smoothstep( -0.62, -0.7, vRest.x ) * smoothstep( 0.05, 0.12, z ) * smoothstep( 0.62, 0.5, z ) * smoothstep( 8.35, 8.45, vRest.y ) * smoothstep( 8.9, 8.86, vRest.y ) * ( 1.0 - smoothstep( 0.8, 0.95, facing ) ); c = mix( c, mix( rear, vec3( 0.36, 0.265, 0.253 ), smoothstep( 0.05, 0.09, l + ( grain( a * 90.0 ) - 0.5 ) * 0.05 ) ), on * smoothstep( 0.27, 0.2, l ) * ( 1.0 - scalp * smoothstep( 7.24, 7.3, vFront.y ) ) ); } /* 귀 위뿌리에 머리 색이 번져 때처럼 보인다. 살과 머리로 갈라 준다 */ }
+        if ( photoOn > 0.5 && facing < 0.45 && vRest.x > 0.4 && vRest.y > 8.2 && vRest.y < 9.4 && vRest.z > -0.7 && vRest.z < 1.1 ) { // 보이는 쪽도 돌려 보면 그림 속 머리 끝이 갈고리처럼 귀를 덮는다. 반대쪽과 같은 구레나룻과 귀 뿌리 선으로 바꾼다
+          float y = vRest.y, z = vRest.z, away = 1.0 - smoothstep( 0.31, 0.36, facing ); vec3 out3 = normalize( vRest - crown ); float a = atan( vRest.x, z - 0.3 ), turn = ( atan( out3.x, out3.z ) / 6.2831853 + 0.5 ) * 16.0 + whorl( atan( out3.x, out3.z ), acos( out3.y ) / 2.7018 ), tip = ( grain( a * 38.0 ) - 0.5 ) * 0.045 + ( grain( a * 130.0 ) - 0.5 ) * 0.045;
+          vec3 rear = texture2D( hairPhoto, vec2( ( 160.0 + mix( 690.0, 850.0, abs( mod( turn, 2.0 ) - 1.0 ) ) ) / 1360.0, 1.0 - ( 260.0 + mix( 60.0, 440.0, clamp( acos( out3.y ) / 2.7018, 0.0, 1.0 ) ) ) / 1510.0 ) ).rgb * ( 0.62 + 0.36 * grain( a * 120.0 + y * 0.7 ) );
+          float front = y > 8.7 ? mix( 0.86, 1.02, ( y - 8.7 ) / 0.1 ) : y > 8.6 ? mix( 0.77, 0.86, ( y - 8.6 ) / 0.1 ) : y > 8.5 ? mix( 0.71, 0.77, ( y - 8.5 ) / 0.1 ) : mix( 0.665, 0.71, ( y - 8.4 ) / 0.1 ), behind = mix( 0.655, 0.6, ( y - 8.4 ) / 0.22 ), ruffle = ( grain( y * 70.0 + z * 40.0 ) - 0.5 ) * 0.014;
+          c = mix( c, rear, away * smoothstep( 0.012, -0.012, z + ruffle - front ) * smoothstep( -0.008, 0.012, z + ruffle - behind ) * smoothstep( 8.4, 8.43, y ) );
+          float scalp = max( smoothstep( 0.768, 0.752, vFront.x ), smoothstep( 7.4, 7.44, vFront.y ) );
+          c = mix( c, rear, away * scalp * smoothstep( 7.2, 7.26, vFront.y + tip * smoothstep( 0.4, 0.25, z ) - 0.07 * smoothstep( 0.25, 0.4, z ) ) * smoothstep( -0.65, -0.55, z ) * smoothstep( 0.7, 0.6, z ) ); }
         if ( photoOn > 0.5 && shut > 0.0 && vLidShare.x > 0.0 ) { // 감은 눈꺼풀에 눈가 그림이 늘어나면 멍든 듯 보인다. 고른 살빛을 칠하고 끝에 속눈썹 선을 긋는다
           float w = vLidShare.x, moved = vLidShare.y, hair = texture2D( pores, vec2( vFront.x * 9.0, 0.37 ) ).r; vec3 lid = mix( vec3( 0.36, 0.262, 0.262 ), vec3( 0.29, 0.196, 0.2 ), smoothstep( 0.35, 0.9, w ) );
           float on = smoothstep( 0.08, 0.5, shut ); c = mix( c, lid, smoothstep( 0.06, 0.5, w ) * smoothstep( 0.05, 0.6, moved ) * on * 0.92 );
@@ -349,9 +356,10 @@ function again(src, P, pick) {
   for (let t = 0; t < T.length; t += 3) { const [a, b, c] = [T[t], T[t + 1], T[t + 2]]; if (!cut(t)) { let ring = []; for (const [p, q] of [[a, b], [b, c], [c, a]]) { ring.push(p); if (split.has(pair(name[p], name[q]))) ring.push(half(p, q)); } const s = ring.findIndex((v) => v >= n); if (s > 0) ring = [...ring.slice(s), ...ring.slice(0, s)]; for (let k = 1; k + 1 < ring.length; k++) tri.push(ring[0], ring[k], ring[k + 1]); continue; } const x = half(a, b), y = half(b, c), z = half(c, a); tri.push(a, x, z, x, b, y, z, y, c, x, y, z); }
   // 귀는 원래 점이 적어 나누기만 해서는 모서리가 남는다. 이웃과 고르게 펼 점들을 골라 둔다
   for (let i = n; i < vert.length; i++) { const e = (i - src.first) * 3, [a, b] = [mid[e], mid[e + 1]]; name.push(`(${pair(name[a], name[b])})`); at.push(at[a].map((v, k) => (v + at[b][k]) / 2)); }
-  const spot = new Map(), soft = []; const get = (i) => { let g = spot.get(name[i]); if (!g) { const [x, y, z] = at[i]; g = { all: new Set(), near: new Set(), one: i, w: smooth(0.7, 0.76, Math.abs(x)) * smooth(0.75, 0.6, z) * smooth(6.5, 6.62, y) * smooth(7.9, 7.8, y) }; spot.set(name[i], g); } g.all.add(i); return g; };
+  const spot = new Map(), soft = []; const get = (i) => { let g = spot.get(name[i]); if (!g) { const [x, y, z] = at[i]; g = { all: new Set(), near: new Set(), one: i, w: smooth(0.7, 0.76, Math.abs(x)) * smooth(0.75, 0.6, z) * smooth(6.47, 6.53, y) * smooth(7.9, 7.8, y) }; spot.set(name[i], g); } g.all.add(i); return g; };
   const faces = []; for (let t = 0; t < tri.length; t += 3) { const p = at[tri[t]]; if (Math.abs(p[0]) < 0.55 || p[1] < 6.4 || p[1] > 8 || p[2] > 0.95) continue; const g = [0, 1, 2].map((e) => get(tri[t + e])); g.forEach((q, e) => { q.near.add(g[(e + 1) % 3]); q.near.add(g[(e + 2) % 3]); }); faces.push(g); }
   for (const g of spot.values()) { g.all = [...g.all]; g.near = [...g.near]; if (g.w > 0) soft.push(g); }
+  for (const g of soft) if (at[g.one][0] > 0) { const [x, y, z] = at[g.one]; let best = 0.01; for (const q of soft) { const v = at[q.one], d = Math.hypot(v[0] + x, v[1] - y, v[2] - z); if (d < best) { best = d; g.mate = q; } } }
   return { ...src, vert: Uint32Array.from(vert), uv: Float32Array.from(uv), tri: Uint32Array.from(tri), mid: Uint32Array.from(mid), soft, faces };
 }
 /** 고른 점들을 이웃 쪽으로 당겼다 되돌리기를 되풀이한다. 크기는 그대로 두고 꺾인 데만 둥글어진다 */
@@ -362,9 +370,26 @@ function round({ soft, faces }, p, nn, times = 160) {
     soft.forEach((g, i) => { for (let k = 0; k < 3; k++) { let sum = 0; for (const q of g.near) sum += p[q.one * 3 + k]; const v = p[g.one * 3 + k]; next[i * 3 + k] = v + (sum / g.near.length - v) * s * g.w; } });
     soft.forEach((g, i) => { for (const v of g.all) for (let k = 0; k < 3; k++) p[v * 3 + k] = next[i * 3 + k]; });
   }
+  bend(soft, faces, p, nn);
+}
+/** 고른 점들의 면 방향을 다시 잰다 */
+function bend(soft, faces, p, nn) {
   for (const g of soft) g.n = [0, 0, 0];
   for (const [a, b, c] of faces) { const [A, B, C] = [a.one * 3, b.one * 3, c.one * 3], u = [0, 1, 2].map((k) => p[B + k] - p[A + k]), v = [0, 1, 2].map((k) => p[C + k] - p[A + k]), x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const g of [a, b, c]) if (g.n) for (let k = 0; k < 3; k++) g.n[k] += x[k]; }
   for (const g of soft) { const l = Math.hypot(...g.n) || 1; for (const v of g.all) { let m = 0; for (let k = 0; k < 3; k++) { nn[v * 3 + k] = mixTo(nn[v * 3 + k], g.n[k] / l, g.w); m += nn[v * 3 + k] ** 2; } m = Math.sqrt(m) || 1; for (let k = 0; k < 3; k++) nn[v * 3 + k] /= m; } }
+}
+/** 옆에서 볼 때 쓸 왼쪽 귀. 지금 자리에서 얼마나 옮기는지와 새 면 방향을 준다 */
+function spare({ soft, faces }, P, N) {
+  const p = P.slice(), nn = N.slice();
+  // 원본 윤곽에 맞추느라 끌어당긴 왼쪽 귀는 앞쪽이 구겨져 있다. 자리와 크기는 그대로 두고 온전한 오른쪽 귀를 뒤집은 모양으로 편다
+  const pairs = soft.filter((g) => g.mate), sum = [0, 1, 2].map(() => [0, 0, 0, 0, 0]);
+  for (const g of pairs) for (let k = 0; k < 3; k++) { const u = p[g.mate.one * 3 + k] * (k ? 1 : -1), v = p[g.one * 3 + k], s = sum[k]; s[0] += g.w; s[1] += u * g.w; s[2] += v * g.w; s[3] += u * u * g.w; s[4] += u * v * g.w; }
+  const line = sum.map(([n, u, v, uu, uv]) => { const f = (n * uv - u * v) / (n * uu - u * u); return [f, (v - f * u) / n]; });
+  const move = new Map(pairs.length > 20 ? pairs.map((g) => [g, line.map(([f, c], k) => (p[g.mate.one * 3 + k] * (k ? 1 : -1) * f + c - p[g.one * 3 + k]) * g.w)]) : []), rim = pairs.filter((g) => g.w < 0.98), none = [0, 0, 0];
+  for (let n = 0; n < 12; n++) for (const g of rim) { const d = [0, 0, 0]; for (const q of g.near) { const v = move.get(q) || none; for (let k = 0; k < 3; k++) d[k] += v[k] / g.near.length; } move.set(g, d); } // 볼과 이어지는 데가 접히지 않게 옮긴 거리를 서서히 줄인다
+  for (const [g, d] of move) for (const o of g.all) for (let k = 0; k < 3; k++) p[o * 3 + k] += d[k];
+  for (let n = 0; n < 24; n++) { const s = n % 2 ? -0.52 : 0.5, to = pairs.map((g) => [0, 1, 2].map((k) => { let sum = 0; for (const q of g.near) sum += p[q.one * 3 + k]; return p[g.one * 3 + k] + (sum / g.near.length - p[g.one * 3 + k]) * s * Math.min(1, g.w * 4); })); pairs.forEach((g, i) => { for (const o of g.all) for (let k = 0; k < 3; k++) p[o * 3 + k] = to[i][k]; }); }
+  bend(pairs, faces, p, nn); return [p.map((v, i) => v - P[i]), nn];
 }
 const mixTo = (a, b, t) => a + (b - a) * t;
 // 턱 아래 목인지. 턱선 그늘이 목에 묻지 않게 하려고 나눈다
@@ -556,7 +581,7 @@ export class Human {
       const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2]; if (z < 1.05 || x < 0.38) continue; const w = -0.06 * Math.exp(-(((x - 0.55) / 0.08) ** 2) - ((y - 8.82) / 0.085) ** 2) * smooth(0.38, 0.46, x), e = this.cam.eye, d = [e[0] - P[i * 3], e[1] - y, e[2] - z], l = Math.hypot(...d); for (let k = 0; k < 3; k++) P[i * 3 + k] += d[k] / l * w;
     }
     if (this.cam && a.lids) drape(this.cam, P, a.lids, (i) => i < 13380 ? 1 : 0, 11); // 눈꺼풀 선. 그림은 그대로 비추므로 눈이 트인 모양만 바뀐다
-    this.actor = a; this.P = P; this.joints(); this.fill(this.body, P, true); for (const [k, from, s] of [['rest', 'position', 10], ['restN', 'normal', 1]]) this.body.geometry.setAttribute(k, new THREE.BufferAttribute(this.body.geometry.attributes[from].array.map((v) => v * s), 3));
+    this.actor = a; this.P = P; this.joints(); this.fill(this.body, P, true); { const g = this.body.geometry, [ear, earN] = spare(this.fine, g.attributes.position.array, g.attributes.normal.array); g.setAttribute('ear', new THREE.BufferAttribute(ear, 3)); g.setAttribute('earN', new THREE.BufferAttribute(earN, 3)); } for (const [k, from, s] of [['rest', 'position', 10], ['restN', 'normal', 1]]) this.body.geometry.setAttribute(k, new THREE.BufferAttribute(this.body.geometry.attributes[from].array.map((v) => v * s), 3));
     this.body.geometry.setAttribute('inner', new THREE.BufferAttribute(this.inner = buried(this.body.geometry.attributes.rest.array, this.fine.tri), 1));
     { const g = this.body.geometry, R = g.attributes.rest.array, T = g.index.array, gone = (v) => this.inner[v] > 0 && R[v * 3 + 1] > 8.52 && Math.abs(R[v * 3]) < 0.7; // 눈구멍 안쪽은 눈알에 막혀 안 보인다. 그리면 얇은 면이 볼 위에 점으로 새어 나온다
       g.setIndex(new THREE.BufferAttribute(T.filter((_, i) => { const t = i - i % 3; return !(gone(T[t]) && gone(T[t + 1]) && gone(T[t + 2])); }), 1)); }
