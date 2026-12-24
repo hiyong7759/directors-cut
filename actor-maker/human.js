@@ -533,7 +533,7 @@ export class Human {
     const faceKey = JSON.stringify([a.browStyle, a.browThick, a.browDark, a.browColor, a.hairColor, a.contour, a.glow, a.blush, a.blushColor, a.shadow, a.shadowColor, a.aegyo, a.fold, a.liner, a.freckle]);
     if (faceKey !== this.faceKey) { this.faceKey = faceKey; drawFace(this.paint, { browColor: `#${dark.getHexString()}`, ...a }, LIDS, seeded(11)); this.paintMap.dispose(); this.paintMap.needsUpdate = true; } u.paint.value = this.paintMap;
     // 옷에 가려진 살은 그리지 않는다. 움직일 때 옷을 뚫고 나오는 것도 막는다
-    const hide = new Uint8Array(COUNT); for (const k of ['outfit', 'shoes']) for (const v of this.worn[k].m.userData.src.hide) if (P[v * 3 + 1] < P[12053 * 3 + 1] - 1.7) hide[v] = 1;
+    const hide = new Uint8Array(COUNT); for (const k of ['outfit', 'shoes']) for (const v of this.worn[k].m.userData.src.hide) if (P[v * 3 + 1] < P[12053 * 3 + 1] - (Math.abs(P[v * 3]) < 0.35 && P[v * 3 + 2] > 0 ? 2.6 : 1.7)) hide[v] = 1; // 옷깃이 트인 끝에서는 살을 남긴다. 빼면 옷 속이 검게 보인다
     this.body.geometry.setIndex(new THREE.BufferAttribute(this.fine.tri.filter((_, i) => { const { tri, vert } = this.fine, t = i - i % 3; return !(hide[vert[tri[t]]] && hide[vert[tri[t + 1]]] && hide[vert[tri[t + 2]]]); }), 1));
     if (this.cam && a.nape) { const H = this.bones.indexOf(this.bone.head); drape(this.cam, P, a.nape, (i) => { if (i >= 13380) return 0; let w = 0; for (let j = 0; j < 4; j++) if (BODY.bone[i * 4 + j] === H) w += BODY.weight[i * 4 + j]; return 1 - smooth(0.6, 0.98, w / 255); }); } // 목 왼쪽 선. 턱은 건드리지 않는다
     if (this.cam && a.edge) drape(this.cam, P, a.edge, (i) => i < 13380 ? 1 : 0); // 얼굴 테두리를 그림의 선에 맞춘다
