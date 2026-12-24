@@ -582,6 +582,7 @@ export class Human {
     if (this.cam && a.nape) { const H = this.bones.indexOf(this.bone.head); drape(this.cam, P, a.nape, (i) => { if (i >= 13380) return 0; let w = 0; for (let j = 0; j < 4; j++) if (BODY.bone[i * 4 + j] === H) w += BODY.weight[i * 4 + j]; return 1 - smooth(0.6, 0.98, w / 255); }); } // 목 왼쪽 선. 턱은 건드리지 않는다
     if (this.cam && a.edge) drape(this.cam, P, a.edge, (i) => i < 13380 ? 1 : 0); // 얼굴 테두리를 그림의 선에 맞춘다
     if (this.cam) for (let i = 0; i < 13380; i++) { // 원본 얼굴은 눈꼬리가 눈동자만큼 앞으로 나와 있어 옆에서 보면 눈이 없는 듯 보인다. 그림을 찍은 방향 그대로 뒤로 물려 앞에서 본 모습은 바뀌지 않게 한다
+      if (P[i * 3] > 0.35) P[i * 3] += 0.075 * Math.exp(-(((P[i * 3 + 2] - 0.62) / 0.19) ** 2)) * smooth(7.7, 8.05, P[i * 3 + 1]) * smooth(8.46, 8.26, P[i * 3 + 1]); // 왼쪽 볼 뒤가 오른쪽보다 꺼져 있어 고개를 조금 돌리면 턱 옆에 접힌 줄이 생긴다. 오른쪽만큼 채운다
       const x = Math.abs(P[i * 3]), y = P[i * 3 + 1], z = P[i * 3 + 2]; if (z < 1.05 || x < 0.1) continue; const w = -0.06 * Math.exp(-(((x - 0.55) / 0.08) ** 2) - ((y - 8.82) / 0.085) ** 2) * smooth(0.38, 0.46, x) - (0.028 + 0.012 * smooth(8.92, 9.0, y)) * smooth(8.8, 8.88, y) * smooth(9.4, 9.02, y) * smooth(1.18, 1.36, z) * smooth(0.12, 0.38, x) * smooth(0.58, 0.4, x) /* 눈썹 아래 살이 눈썹뼈보다 앞으로 나와 옆에서 혹처럼 보인다 */, e = this.cam.eye, d = [e[0] - P[i * 3], e[1] - y, e[2] - z], l = Math.hypot(...d); for (let k = 0; k < 3; k++) P[i * 3 + k] += d[k] / l * w;
     }
     if (this.cam && a.lids) drape(this.cam, P, a.lids, (i) => i < 13380 ? 1 : 0, 11); // 눈꺼풀 선. 그림은 그대로 비추므로 눈이 트인 모양만 바뀐다
