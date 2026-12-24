@@ -434,7 +434,7 @@ function eyeMaterial(a, exact, headBack, facing, stare) {
         // 흰자는 눈꺼풀 가까이에서 그늘지고 눈구석으로 갈수록 살빛이 된다. 눈꺼풀은 가운데가 높은 활 모양으로 본다
         float o = vLid.x * sign( vRest.x ), arch = 1.0 - pow( ( o - 0.05 ) / 0.84, 2.0 ), up = -0.1 + 0.37 * arch - vLid.y, low = vLid.y + 0.1 + 0.33 * arch;
         vec3 ball = mix( vec3( 0.44, 0.33, 0.325 ), vec3( 0.56, 0.485, 0.495 ), smoothstep( 0.0, 0.22, low ) ); ball = mix( ball, vec3( 0.235, 0.155, 0.155 ), smoothstep( 0.36, 0.6, o ) ); ball = mix( ball, vec3( 0.27, 0.165, 0.16 ), smoothstep( 0.36, 0.56, -o ) );
-        vec3 drawn = b.z > 0.0 ? mix( pupil, ball, smoothstep( 0.92 - w, 1.05 + w, r ) ) : ball; drawn *= mix( 0.03, 1.0, smoothstep( 0.0, 0.26, up - 0.07 - 0.1 * smoothstep( 0.1, 0.5, -o ) ) );
+        vec3 drawn = b.z > 0.0 ? mix( pupil, ball, smoothstep( 0.92 - w, 1.05 + w, r ) ) : ball; /* 눈구석 쪽 그늘이 짙으면 돌려 볼 때 검은 쐐기가 박힌 듯하다 */ drawn *= mix( mix( 0.03, 0.2, smoothstep( 0.1, 0.45, -o ) ), 1.0, smoothstep( 0.0, 0.26, up - 0.07 + 0.16 * smoothstep( 0.1, 0.5, -o ) ) );
         c = mix( drawn, shot, max( smoothstep( 0.2, 0.9, exact ), smoothstep( 0.08, 0.5, facing ) * stare ) ); } // 시선이나 눈매가 그림과 다르면 그림을 덮었을 때 눈동자가 깨진다
       diffuseColor.rgb = c; }`).replace('#include <opaque_fragment>', LIT + `if ( photoOn < 0.5 ) { vec3 b = normalize( vBall ); vec2 k = b.xy / size; if ( b.z > 0.0 ) outgoingLight += vec3( 0.6 ) * smoothstep( 0.2, 0.06, length( ( k - vec2( 0.27, 0.17 ) ) * vec2( 1.0, 0.85 ) ) ) + vec3( 0.02, 0.014, 0.01 ) * smoothstep( 0.6, 0.1, length( k - vec2( -0.2, -0.4 ) ) ); }\n#include <opaque_fragment>`); // 눈빛. 조명이 어디 있든 눈이 살아 보이게 늘 하나 찍는다
   }; return m;
