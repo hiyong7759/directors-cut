@@ -675,6 +675,14 @@ export class Human {
     const pt = (i) => [out[i * 3], out[i * 3 + 1], out[i * 3 + 2]], sharp = edge.map(([i, [a, b]]) => { const p = pt(i), u = pt(a).map((v, k) => v - p[k]), v = pt(b).map((x, k) => x - p[k]), c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) || 1); return smooth(0.1, -0.3, c) * smooth(neck - 1.6, neck - 1.2, p[1]); });
     for (let k = 0; k < 40; k++) { const s = k % 2 ? -0.52 : 0.5, to = edge.map(([i, [a, b]], j) => [0, 1, 2].map((c) => out[i * 3 + c] + ((out[a * 3 + c] + out[b * 3 + c]) / 2 - out[i * 3 + c]) * s * sharp[j])); edge.forEach(([i], j) => { for (let c = 0; c < 3; c++) out[i * 3 + c] = to[j][c]; }); }
     if (this.cam && this.actor.drape) drape(this.cam, out, this.actor.drape);
+    if (this.cam && this.actor.drape) { // 화면 왼쪽 깃은 기준 그림에 거의 없어 옷본의 성긴 면이 그대로 드러난다. 윤곽이 물결치지 않게 면과 가장자리를 따로 편다
+      for (let i = 0; i < src.count; i++) out[i * 3 + 1] += 0.15 * Math.exp(-(((out[i * 3] - 0.15) / 0.27) ** 2)) * smooth(7.1, 7.6, out[i * 3 + 1]) * smooth(0.15, -0.1, out[i * 3 + 2]); // 뒷목 가운데에서 깃이 꺾여 내려앉아 목살이 드러난다
+      const rim = src.rim ||= new Map(edge.map(([i, l]) => [i, l])), at = (i) => smooth(-0.12, -0.35, out[i * 3]) * smooth(6.25, 6.6, out[i * 3 + 1]) * (1 - smooth(0.85, 1.15, -out[i * 3])), w = Float32Array.from({ length: src.count }, (_, i) => at(i)), keep = new Map(edge.map(([i], j) => [i, sharp[j]]));
+      for (let k = 0; k < 60; k++) {
+        sum.fill(0); n.fill(0); for (let t = 0; t < T.length; t += 3) for (let e = 0; e < 3; e++) { const a = src.vert[T[t + e]], b = src.vert[T[t + (e + 1) % 3]]; for (const [p, q] of [[a, b], [b, a]]) { if (rim.has(p) && !rim.get(p).includes(q)) continue; n[p]++; for (let c = 0; c < 3; c++) sum[p * 3 + c] += out[q * 3 + c]; } }
+        const s = k % 2 ? -0.525 : 0.5; for (let i = 0; i < src.count; i++) { const f = n[i] ? w[i] * s * (keep.get(i) ?? 1) : 0; if (f) for (let c = 0; c < 3; c++) out[i * 3 + c] += (sum[i * 3 + c] / n[i] - out[i * 3 + c]) * f; }
+      }
+    }
   }
   eyeSize(out) { let m = 0; for (let i = 0; i < out.length; i += 3) { const c = this.eyes[out[i] > 0 ? 0 : 1]; m = Math.max(m, Math.hypot(out[i] - c[0], out[i + 1] - c[1])); } return m; }
   stand(t = 0) {
