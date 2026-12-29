@@ -4,8 +4,9 @@ let mod; const load = () => (mod ||= import('toon-actor/voice.js').then((m) => (
 export const canSpeak = async () => !!(await load());
 /** 장면의 대사마다 목소리를 준비한다. 배우나 말투가 바뀐 대사만 다시 만든다. 못 만든 대사의 수를 돌려준다 */
 export async function prepareVoices(plan, cast, ctx, say = () => {}, stop = () => false) {
-  const m = await load(); if (!m) return plan.beats.length; let failed = 0; m.onProgress?.((p) => say(p)); const todo = plan.beats.filter((b) => b.voice?.key !== keyOf(b, cast));
-  for (const [n, b] of todo.entries()) { if (stop()) return failed; say(null, n + 1, todo.length); const i = plan.beats.indexOf(b), key = keyOf(b, cast); let v = null; try { v = await m.voiceFor(cast[b.who], b.line, { tone: b.tone, before: plan.beats[i - 1]?.line || '' }); } catch (e) { console.error(e); } if (!v) { failed++; b.voice = null; continue; } const bytes = v.audio.arrayBuffer ? await v.audio.arrayBuffer() : v.audio.slice(0); try { b.voice = { key, secs: v.secs, words: v.words, loud: v.loud, sound: await ctx.decodeAudioData(bytes) }; } catch (e) { console.error(e); failed++; b.voice = null; } }
+  const m = await load(); if (!m) return plan.beats.length; let failed = 0; const todo = plan.beats.filter((b) => b.voice?.key !== keyOf(b, cast));
+  if (todo.length) try { await m.prepare((got, all) => say(`목소리를 받는 중 ${Math.round(got / 1048576)}/${Math.round(all / 1048576)}MB. 처음 한 번만 받습니다`)); } catch (e) { console.error(e); return todo.length; }
+  for (const [n, b] of todo.entries()) { if (stop()) return failed; say(null, n + 1, todo.length); const key = keyOf(b, cast); let v = null; try { v = await m.voiceFor(cast[b.who], b.line, { tone: b.tone, before: `${b.note || ''} ${b.before || ''}`.trim() }); } catch (e) { console.error(e); } if (!v) { failed++; b.voice = null; continue; } const bytes = v.audio.arrayBuffer ? await v.audio.arrayBuffer() : v.audio.slice(0); try { b.voice = { key, secs: v.secs, words: v.words, loud: v.loud, sound: await ctx.decodeAudioData(bytes) }; } catch (e) { console.error(e); failed++; b.voice = null; } }
   return failed;
 }
 const keyOf = (b, cast) => `${cast[b.who]}|${b.tone}|${b.line}`;
