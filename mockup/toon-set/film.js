@@ -4,7 +4,8 @@ import { PLACES, buildPlace, compose } from './place.js';
 import { PROPS } from './props.js';
 import { FAR, NEAR } from './kit.js';
 import { Body, ROSTER, crowdFor } from './bodies.js';
-import { TONE, HEAR } from './acting.js';
+import { HEAR } from './acting.js';
+import { improvise } from 'toon-actor/perform.js';
 import * as shots from './shots.js';
 import { lateOnes } from './script.js';
 import './more.js';
@@ -20,7 +21,7 @@ export function speech(line, tone) {
 const STRONG = /…|\.\.\./;
 
 export class Film {
-  constructor(world) { this.world = world; this.bodies = {}; this.crowd = []; this.t = 0; this.pool = new Map(); }
+  constructor(world) { this.world = world; this.bodies = {}; this.crowd = []; this.t = 0; this.pool = new Map(); this.scores = new Map(); }
   /** 세트와 배우를 준비한다. cast는 배역 → 배우 id */
   async load(plan, cast, say = () => {}) {
     const same = this.dressed === JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow', plan.set, plan.season]);
@@ -52,12 +53,22 @@ export class Film {
     const at2 = (when, f) => { this.live.push({ t: when, f }); this.live.sort((a, b) => a.t - b.t); };
     beats.forEach((b, i) => {
       const prev = beats[i - 1], voice = b.voice || speech(b.line, b.tone), start = t; let wait = i ? (prev.who === b.who ? 0.55 : 0.28) + (STRONG.test(prev.line.slice(-3)) ? 0.7 : 0) + (/^(…|\.\.\.)/.test(b.line) ? 0.8 : 0) + (['hold', 'swallow', 'low'].includes(b.tone) ? 0.45 : 0) : 0, x = t + (i ? 0.12 : -1.6); if (i === 0 && b.acts.some((a) => a.kind === 'enter')) x = 0.7; for (const a of b.acts) { const d = act(a, x, voice.secs); x += d; } wait = Math.max(wait, x - t); const say = t + wait; times.push({ start, at: say, end: say + voice.secs }); this.voices.push(voice);
-      const tone = TONE[b.tone] || TONE.plain, to = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)); at(say - 0.3, () => { const m = this.bodies[b.who]; m.speaking = true; m.cue(b.cue?.say || tone.say, m.away ? null : this.eye(b.who, to, b.tone)); if (!m.hand && !m.away && i % 2 === 0 && ['angry', 'bright', 'happy', 'alive', 'plain'].includes(b.tone) && !m.item) { m.gesture = true; m.take('talk', 0.5); } }); at(say, () => { this.bodies[b.who].actor.say(voice); this.line = b; this.onLine?.(i); });
-      at(say - 0.12, () => { for (const p of people) if (p !== b.who && this.bodies[p].group.visible) this.bodies[p].cue(HEAR[b.tone] || HEAR.plain, this.bodies[p].away ? null : this.eye(p, b.who)); }); at(say + voice.secs, () => { const m = this.bodies[b.who]; m.speaking = false; m.cue(b.cue?.after || tone.after, m.away ? null : this.eye(b.who, to, b.tone)); if (m.gesture) { m.gesture = false; this.settle(m); } }); t = say + voice.secs + (STRONG.test(b.line.slice(-3)) ? 0.35 : 0.1);
+      const to = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)), lead = Math.max(say - 0.75, prev?.who === b.who ? this.times[i - 1].end + 0.05 : 0, i ? 0 : 0.3);
+      at(lead, () => this.speak(i, say, to, true)); at(say - 0.05, () => this.speak(i, say, to, false)); at(say, () => { this.line = b; this.onLine?.(i); }); at(say + voice.secs, () => { this.bodies[b.who].speaking = false; });
+      t = say + voice.secs + (STRONG.test(b.line.slice(-3)) ? 0.35 : 0.1);
     });
     let x = t + 0.6; this.leave = null; for (const a of end) { if (a.kind === 'exit' && a.who) this.leave ||= { at: x, who: a.who }; x += act(a, x, 1); } this.length = Math.max(t + 3.6, x + (this.leave ? 4.2 : 3.4)); ev.sort((a, b) => a.t - b.t); const own = shots.plan(beats, times, this.length, people, (id) => this.stage.things[id] || PROPS[id]?.hand, this.leave); this.cuts = this.plan.cuts?.length ? this.lay(this.plan.cuts, own) : own; this.view = null;
     this.lateOnes = Object.keys(late);
   }
+  /** 대사 하나의 연기 시간표. AI가 고른 연기가 있으면 그것을, 없으면 말투와 목소리로 짠다 */
+  score(i) { const b = this.plan.beats[i], voice = this.voices[i], key = [b.line, b.tone, i]; let c = this.scores.get(b.id); if (!c || c.voice !== voice || c.choice !== b.choice || c.key !== key.join()) this.scores.set(b.id, (c = { voice, choice: b.choice, key: key.join(), ...improvise({ line: b.line, tone: b.tone, voice, seated: this.bodies[b.who].seated }, b.choice || null) })); return c; }
+  /** 말하는 사람과 듣는 사람에게 연기를 맡긴다. zero는 목소리가 나오는 때 */
+  speak(i, zero, to, first) {
+    const b = this.plan.beats[i], s = this.score(i), wait = zero - this.t; this.now ||= {}; const give = (n, part, other, voice) => { const m = this.bodies[n]; if (!m?.group.visible) return; this.now[n] = { part, other, voice, zero, i }; m.play(part, this.bodies[other], wait, voice); };
+    if (first) { this.bodies[b.who].speaking = true; give(b.who, s.say, to, this.voices[i]); } else for (const p of this.plan.people) if (p !== b.who) give(p, s.listen, b.who);
+  }
+  /** AI의 연기가 늦게 왔을 때, 이미 말하는 중이면 지금 순간부터 새 연기로 바꾼다 */
+  swap(i) { const at = this.times[i], b = this.plan.beats[i], n = this.now?.[b.who]; if (n?.i !== i || this.t > at.end + 1) return; const to = n.other, first = this.t >= at.at - 0.05; this.speak(i, at.at, to, true); if (first) this.speak(i, at.at, to, false); }
   // 감독이 자른 컷은 시각이 아니라 '몇 번째 대사에서 몇 초'로 적어 둔다. 말투나 목소리가 바뀌어 길이가 달라져도 자리가 맞는다
   freeze() { this.plan.cuts = this.cuts.map(({ at, ...c }) => { let line = -1; this.times.forEach((t, i) => { if (t.at - 0.5 <= at) line = i; }); return { ...c, beat: line < 0 ? null : this.plan.beats[line].id, off: +(at - (line < 0 ? 0 : this.times[line].at)).toFixed(2) }; }); this.plan.seen = this.plan.beats.map((b) => b.id); }
   lay(cuts, own) {
@@ -77,11 +88,11 @@ export class Film {
   // ── 돌리기 ──
   /** 처음부터 또는 어떤 대사부터 다시 선다. 연기는 앞에서부터 이어지는 것이라 그 자리의 모습을 만들어 놓고 시작한다 */
   seek(t) {
-    this.t = 0; this.next = 0; this.live = []; this.clock = 0; this.line = null; if (this.shine) this.shine.visible = false; this.view = null; this.ringing = 0; this.compile(); const { people, late } = this.plan;
+    this.t = 0; this.next = 0; this.live = []; this.now = {}; this.clock = 0; this.line = null; if (this.shine) this.shine.visible = false; this.view = null; this.ringing = 0; this.compile(); const { people, late } = this.plan;
     people.forEach((n, i) => { const b = this.bodies[n], m = this.mark(n); b.actor.reset(); b.away = b.talking = b.gesture = b.speaking = b.stroll = false; b.path = null; b.seated = false; b.carry(null); b.group.visible = !(n in late); b.onLayer(0); if (m[3] === 'stand') { b.take('stand', 0); b.put(m[0], m[1], m[2]); const u = this.raining(b); if (u) { b.carry(u, { open: true, c: ['#c9473a', '#3f6675', '#d9a94e', '#6f8d6a'][i % 4] }); b.take('umbrella', 0); } } else this.sit(b, 0); b.group.updateMatrixWorld(true); });
     for (const b of this.crowd) { const [x, z, ry, pose, o] = b.mark; b.actor.reset(); b.path = null; b.carry(null); b.group.visible = true; b.put(x, z, ry); b.stroll = pose === 'walk'; b.seat = o?.seat ?? PROPS[this.def.chair || 'chair'].seat; b.seated = pose === 'sit'; b.top = b.seated && !o?.free ? this.def.top || 0 : 0; b.walking = b.stroll; b.speed = b.actor.pace; b.take(b.seated ? (b.top ? 'table' : 'sit') : ['점원', '주인'].includes(o?.role) ? 'clerk' : Math.round(x * 10) % 3 ? 'stand' : 'folded', 0); if (!b.stroll && this.raining(b)) { b.carry('umbrella', { open: true, c: '#4c5a7c' }); b.take('umbrella', 0); } b.actor.cue({ face: { mouthSmile: 0.2 }, body: { yaw: (x * 37) % 24, pitch: 6 } }); b.onLayer(Math.abs(x) < 1.4 && z > -1.3 ? 0 : FAR); }
     for (const b of [...Object.values(this.bodies), ...this.crowd]) { b.group.updateMatrixWorld(true); b.actor.vrm.springBoneManager?.reset(); } this.regard(null); for (const b of [...Object.values(this.bodies), ...this.crowd]) { b.actor.quick = 40; for (let i = 0; i < 24; i++) b.step(1 / 24); b.actor.quick = 1; }
-    if (t > 0) { const all = [...Object.values(this.bodies)], from = Math.max(0, t - 1.6); for (let e; (e = this.due(from)); ) { this.t = e.t; const quiet = this.onSound; this.onSound = null; e.f(); this.onSound = quiet; for (const b of all) { let n = 0; while (b.path && n++ < 400) b.step(1 / 15); b.take(b.pose, 0); } } this.t = from; const quiet = this.onSound; this.onSound = null; const line = this.onLine; this.onLine = null; while (this.t < t) this.advance(1 / 24); this.onSound = quiet; this.onLine = line; } this.dirty = true;
+    if (t > 0) { const all = [...Object.values(this.bodies)], from = Math.max(0, t - 1.6); for (let e; (e = this.due(from)); ) { this.t = e.t; const quiet = this.onSound; this.onSound = null; e.f(); this.onSound = quiet; for (const b of all) { let n = 0; while (b.path && n++ < 400) b.step(1 / 15); b.take(b.pose, 0); } } this.t = from; for (const [n, o] of Object.entries(this.now)) if (o.zero > from - 12 && this.bodies[n]?.actor.part) this.bodies[n].play(o.part, this.bodies[o.other], o.zero - from, o.voice); const quiet = this.onSound; this.onSound = null; const line = this.onLine; this.onLine = null; while (this.t < t) this.advance(1 / 24); this.onSound = quiet; this.onLine = line; } this.dirty = true;
   }
   /** 때가 된 일 하나. live는 연기하는 도중에 생긴 일(걸어가 앉기 등)이라 시간표를 다시 짜도 남는다 */
   due(t) { const a = this.events[this.next], b = this.live[0]; if (b && b.t <= t && (!a || b.t <= a.t)) return this.live.shift(); if (a && a.t <= t) { this.next++; return a; } return null; }

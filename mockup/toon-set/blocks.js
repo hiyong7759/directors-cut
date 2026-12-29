@@ -4,7 +4,7 @@ import { makePlan, readScript, splitScenes } from './script.js';
 const same = (a, b) => a.who === b.who && a.line === b.line && a.note === b.note && a.before === b.before;
 /** 순서를 지키며 가장 많이 겹치는 짝 */
 function pairs(a, b, eq) { const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1)); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = eq(a[i], b[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); const out = []; let i = 0, j = 0; while (i < n && j < m) if (eq(a[i], b[j])) out.push([i++, j++]); else L[i + 1][j] >= L[i][j + 1] ? i++ : j++; return out; }
-const KEEP = ['id', 'tone', 'plain', 'cue', 'kept', 'think', 'acted', 'voice', 'shot', 'move', 'to', 'acts', 'directed'];
+const KEEP = ['id', 'tone', 'plain', 'choice', 'kept', 'think', 'acted', 'voice', 'shot', 'move', 'to', 'acts', 'directed'];
 
 /** 장면 하나를 고친 대본에 맞춘다. 같은 대사는 연기, 목소리, 화면을 그대로 두고 바뀐 대사만 비운다 */
 function mend(old, fresh) {
@@ -35,7 +35,9 @@ export class Crew {
     const b = { ...plan.beats[i], ...plan.beats[i].next }, prev = plan.beats[i - 1], said = [b.who, b.line, b.note, b.before, prev?.line].join('|'), act = `${said}|${this.actor(b)}`, voice = `${this.actor(b)}|${b.tone}|${b.line}|${b.note}|${b.before}`;
     return { direct: this.asks() && !this.off.direct && !b.directed, act: this.asks() && !this.off.act && !b.plain && b.acted !== act && act, voice: this.talks() && !this.off.voice && b.voice?.key !== voice && b.mute !== voice && voice };
   }
-  blocked(plan, i) { const b = plan.beats[i]; if (!b || b.skip) return false; const n = this.need(plan, i); return !!(n.direct || n.voice); } // 연기는 말투만으로도 할 수 있어 기다리지 않는다
+  blocked(plan, i) { const b = plan.beats[i]; if (!b || b.skip) return false; const n = this.need(plan, i); return !!(n.direct || n.act || n.voice); }
+  /** 얼마나 기다릴지(초). 연기는 말투만으로도 할 수 있어 조금만 기다린다 */
+  patience(plan, i) { const n = this.need(plan, i); return n.voice ? 25 : n.direct ? 8 : 4; }
   /** 기다려도 오지 않으면 짐작한 연기로 넘어간다 */
   giveUp(plan, i) { plan.beats[i].skip = true; }
   *line(from = this.here()) { for (let s = 0; s < this.scenes.length; s++) { const k = (from[0] + s) % this.scenes.length, p = this.scenes[k], n = p.beats.length, start = s ? 0 : from[1]; for (let i = 0; i < n; i++) yield [p, (start + i) % n]; } }

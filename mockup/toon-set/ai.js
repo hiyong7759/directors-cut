@@ -1,5 +1,6 @@
 // 촬영을 돕는 AI. 작가는 아이디어로 대본을 쓰고, 조감독은 대본을 읽어 촬영 준비를 하고, 배우는 대사마다 연기를 정한다.
 // 보는 사람의 Claude 계정으로 부른다. 부를 수 없으면 null이고, 그때는 script.js의 짐작만으로 찍는다
+import { perform } from 'toon-actor/perform.js';
 import { PLACES } from './place.js';
 import { PROPS } from './props.js';
 import { TONE } from './acting.js';
@@ -99,25 +100,8 @@ export async function rewrite(plan, i, wish, signal) {
 ${plan.beats.map((x, n) => `${x.before ? `(${x.before})\n` : ''}${n + 1}. ${x.who}: ${x.note ? `(${x.note}) ` : ''}${x.line}`).join('\n')}`, signal); const line = t.trim().split('\n')[0].replace(/^\d+[.)]\s*/, '').replace(new RegExp(`^${b.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:：]\\s*`), '').replace(/^["“'‘]|["”'’]$/g, '').trim(); if (!line) throw { code: 'invalid_json' }; return line;
 }
 
-const FACE = ['browUp', 'browSad', 'browAngry', 'browSoft', 'browUpL', 'browUpR', 'browAngryL', 'browAngryR', 'eyeOpen', 'eyeWide', 'eyeSad', 'eyeAngry', 'eyeFun', 'eyeSmile', 'eyeShut', 'dull', 'mouthSmile', 'smileL', 'smileR', 'mouthLaugh', 'mouthSad', 'sadL', 'sadR', 'mouthAngry', 'mouthGasp', 'lipPress', 'lipDown', 'lipSmall'];
-const BODY = { yaw: [-25, 25], pitch: [-10, 20], roll: [-10, 10], lean: [0, 8], shoulder: [-1, 1], lookX: [-25, 25], lookY: [-18, 18], blush: [0, 1], wet: [0, 1], tear: [0, 1], shake: [0, 1], breath: [0, 2.5], blink: [0, 3], dart: [0, 2], fist: [0, 1] };
-const clean = (c) => { const pick = (o, k, a, b) => (Number.isFinite(+o?.[k]) ? { [k]: Math.min(b, Math.max(a, +o[k])) } : {}), face = (o) => Object.assign({}, ...FACE.map((k) => pick(o, k, 0, 1))); return { face: face(c?.face), body: Object.assign({}, ...Object.entries(BODY).map(([k, [a, b]]) => pick(c?.body, k, a, b))), ...(c?.flash ? { flash: face(c.flash) } : {}), ...(c?.gulp ? { gulp: 1 } : {}), ...pick(c, 'quick', 0.6, 2) }; };
-/** 대사 하나의 연기. 배우마다, 대사마다 따로 부른다 (사용자 결정). 말은 mockup/toon-actor/acting/brief.md와 같다 */
-export async function act(plan, i, signal) {
-  const b = plan.beats[i], before = plan.beats.slice(Math.max(0, i - 5), i).map((x) => `${x.before ? `(${x.before})\n` : ''}${x.who}: ${x.line}`).join('\n');
-  const r = readJson(await ask('연기', `너는 영화배우이고 지금 '${b.who}'를 연기한다. 대사는 이미 정해져 있고, 어떻게 연기할지는 네가 정한다.
-이 사람이 지금 정말 원하는 것과 상대에게 숨기는 것을 먼저 생각하고, 그것이 얼굴과 몸에 어떻게 새어 나오는지 적어라. 감정 이름을 연기하지 말고 사람처럼 행동해라.
-
-say는 말하는 동안, after는 말이 끝난 뒤의 모습 전체다. 적지 않은 부위는 편한 상태다. 만화 그림이라 0.3 아래는 거의 안 보인다. 참는 표정은 0.5쯤, 터져 나오는 표정은 0.8~1이다.
-- face (0~1): browUp 올림, browSad 안쪽이 올라감, browAngry 찌푸림, browSoft 풀림, browUpL browUpR browAngryL browAngryR 한쪽만, eyeOpen 조금 크게, eyeWide 놀라 크게, eyeSad 처짐, eyeAngry 날카롭게, eyeFun 웃음기, eyeSmile 눈웃음, eyeShut 감음, dull 눈빛이 죽음, mouthSmile 미소, smileL smileR 한쪽 미소, mouthLaugh 크게 웃음, mouthSad 입꼬리 내려감, mouthAngry 이를 문 듯, mouthGasp 놀라 벌어짐, lipPress 꾹 다뭄
-- body: yaw 상대에게서 고개를 돌림(-25~25도), pitch 숙임(+) 듦(-)(-10~20), roll 갸웃(-10~10), lean 기울임(0~8), shoulder(-1~1), lookX lookY 눈길(상대가 0, 0. lookX -25~25, lookY 아래가 + -18~18), blush, wet 눈물 고임, tear 눈물 흐름, shake 떨림(0~1), breath 숨(평소 1, 0~2.5), blink 깜빡임(평소 1, 0~3), dart 눈동자 흔들림(평소 1), fist 주먹
-- flash: 감추기 전에 순간 새는 표정(face와 같은 말, 꼭 필요할 때만). gulp: 1이면 침을 삼킴. quick: 빠르기(평소 1)
-
-다른 말 없이 JSON 하나만: {"think": "속마음 한 문장", "say": {"face": {}, "body": {}, "quick": 1}, "after": {"face": {}, "body": {}, "gulp": 0}}
-
-## 지금까지
-${before || '(장면의 첫 대사다)'}
-${b.before ? `(${b.before})` : ''}
-## 네 대사
-${b.who}: ${b.note ? `(${b.note}) ` : ''}${b.line}`, signal)); return { think: typeof r.think === 'string' ? r.think.slice(0, 120) : '', say: clean(r.say), after: clean(r.after) };
+/** 대사 하나의 연기. 배우마다, 대사마다 따로 부른다 (사용자 결정). 묻는 말과 답을 고르는 일은 toon-actor/perform.js가 한다 */
+export async function act(plan, i, actor, signal) {
+  const b = plan.beats[i], prev = plan.beats[i - 1]; let wrong = null; const { choice } = await perform({ who: actor, name: b.who, line: b.line, note: b.note, before: b.before, tone: b.tone, partner: b.to || (prev && prev.who !== b.who ? prev.who : plan.people.find((p) => p !== b.who)), history: plan.beats.slice(Math.max(0, i - 5), i).map((x) => ({ name: x.who, line: x.line, note: x.note, before: x.before })), signal, ask: async (text, stop) => { try { return await ask('연기', text, stop); } catch (e) { wrong = e; throw e; } } });
+  if (wrong) throw wrong; if (!choice) throw { code: 'invalid_json' }; return { choice, think: choice.say };
 }

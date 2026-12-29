@@ -50,6 +50,10 @@ export class Body {
   headAt(out = V()) { return this.actor.vrm.humanoid.getRawBoneNode('head').getWorldPosition(out).add(V(0, 0.045, 0)); }
   /** 상대를 보게 고개와 눈을 돌린다. 몸을 튼 만큼 말투에 적힌 각도에 더한다 */
   cue(c, at = null) { this.last = c; this.look = at; this.apply(); }
+  /** 상대 얼굴이 몸 정면에서 몇 도에 있는지 */
+  toward(to) { return () => { if (this.away || !to?.group.visible) return { yaw: 0, pitch: 0 }; const h = this.headAt(), p = to.headAt(), a = Math.atan2(p.x - h.x, p.z - h.z) - this.group.rotation.y; return { yaw: T.MathUtils.clamp(T.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))), -82, 82), pitch: T.MathUtils.clamp(T.MathUtils.radToDeg(Math.atan2(h.y - p.y, Math.hypot(p.x - h.x, p.z - h.z))), -30, 34) }; }; }
+  /** 연기 시간표를 맡긴다. wait는 목소리가 나오기까지 남은 초 */
+  play(score, to, wait, voice) { this.last = null; this.look = null; this.actor.play(score, { wait, toward: this.toward(to), hold: this.hand ? (this.pose === 'open' ? 'both' : this.left ? 'left' : 'right') : null, voice }); }
   apply() { const c = this.last || {}, b = { ...(c.body || {}) }; if (this.look) { const h = this.headAt(), a = Math.atan2(this.look.x - h.x, this.look.z - h.z) - this.group.rotation.y, yaw = T.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))), far = Math.hypot(this.look.x - h.x, this.look.z - h.z), pitch = T.MathUtils.radToDeg(Math.atan2(h.y - this.look.y, far)); b.yaw = T.MathUtils.clamp((b.yaw || 0) + yaw * 0.72, -62, 62); b.lookX = T.MathUtils.clamp((b.lookX || 0) + yaw * 0.2, -26, 26); b.pitch = T.MathUtils.clamp((b.pitch || 0) + pitch * 0.5, -22, 26); b.lookY = T.MathUtils.clamp((b.lookY || 0) + pitch * 0.3, -18, 18); } this.actor.cue({ ...c, body: b }); this.actor.goal.yaw = b.yaw || 0; }
   step(dt) {
     const p = this.path;
