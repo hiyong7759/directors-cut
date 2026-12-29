@@ -31,6 +31,12 @@ PICK = {
     'man-truly': 1, 'man-mask': 3, 'man-hold': 1, 'man-swallow': 3, 'man-flutter': 3, 'man-lie': 1, 'man-doubt': 3, 'man-alive': 1, 'man-alive-heard': 5,
     'woman-truly': 2, 'woman-mask': 2, 'woman-hold': 3, 'woman-swallow': 3, 'woman-flutter': 3, 'woman-lie': 1, 'woman-doubt': 2, 'woman-alive': 1, 'woman-alive-heard': 5, 'woman-hold-heard': 5, 'woman-lie-heard': 4,
 }
+# 배우 AI가 대사와 상황만 보고 연기를 정한 장면. 말투도 AI가 적은 대로 쓰고, 고르는 일도 자동으로 한다.
+# 숨에 관한 말만 뺀다. 넣으면 목소리 모델이 말은 작게, 숨소리는 터지듯 크게 내는 일이 잦다 (붙었어 대사는 숨 지시가 있을 때 일곱 번 모두 못 썼고, 빼고는 세 번 중 하나를 썼다)
+calm = lambda how: ', '.join(p for p in how.replace(';', ',').split(', ') if not re.search('breath|inhale|exhale', p))
+AI = {s['id']: s for s in json.loads((HERE / 'acting' / 'scenes.json').read_text())}
+for i, s in AI.items(): LINES[i] = (s['heard'], s['tone'], s['line'], calm(json.loads((HERE / 'acting' / f'{i}.json').read_text())['manner']), .8)
+plays = lambda who, k: k not in AI or AI[k]['who'] == who
 OTHER = {'man': 'woman', 'woman': 'man'}
 letters = lambda s: re.sub('[^가-힣]', '', s)
 
@@ -52,6 +58,7 @@ def take(seeds, only):
     for seed in seeds:
         for who in VOICE:
             for k, (heard, tone, line, how, _) in LINES.items():
+                if not plays(who, k): continue
                 for name, text, manner, voice in ((f'{who}-{k}', line, how, who), (f'{who}-{k}-heard', heard, tone, OTHER[who])):
                     if name in only if only else (voice == who or seed == seeds[0]): read(model, TAKES / f'{name}-{seed}.wav', manner, text, seed, CAST / f'{voice}.wav')
 
@@ -66,7 +73,7 @@ def check():
         batch = todo[i:i + 8]; sounds = [librosa.load(f, sr=16000)[0] for f in batch]
         r = model.generate(ear(sounds, sampling_rate=16000, return_tensors='pt').input_features, language='ko', task='transcribe', max_new_tokens=60)
         for f, x, text in zip(batch, sounds, ear.batch_decode(r, skip_special_tokens=True)):
-            _, k, *rest = f.stem.split('-'); want = LINES[k][0 if rest[0] == 'heard' else 2]; f0, on, _ = librosa.pyin(x, fmin=65, fmax=600, sr=16000); f0 = f0[on]
+            rest = f.stem.split('-')[1:]; k = '-'.join(rest.pop(0) for _ in range(2 if rest[0] == 'ai' else 1)); want = LINES[k][0 if rest[0] == 'heard' else 2]; f0, on, _ = librosa.pyin(x, fmin=65, fmax=600, sr=16000); f0 = f0[on]
             done[f.stem] = {'text': text.strip(), 'ok': letters(text) == letters(want), 'secs': round(len(x) / 16000, 2), 'pitch': round(float(np.median(f0))) if len(f0) else 0, 'range': round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 1) if len(f0) else 0}
             print(f.stem, *done[f.stem].values(), flush=True)
         file.write_text(json.dumps(done, ensure_ascii=False, indent=1))
@@ -106,14 +113,20 @@ def trim(f, level, far=False):
     x *= .085 * level / np.sqrt((x[np.abs(x) > .02 * np.abs(x).max()] ** 2).mean()); return x * min(1, .89 / np.abs(x).max()), sr
 
 
+def steady(f):
+    """글자는 맞아도 숨소리만 터지듯 튀고 말은 거의 안 들리는 것이 나온다. 가장 큰 소리의 십분의 일을 넘는 때가 셋 중 하나는 되어야 쓴다"""
+    x, sr = sf.read(f); hop = sr // 50; e = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x), hop)]); return (e > .1 * e.max()).mean() > .33
+
+
 def keep():
     done = json.loads((TAKES / 'check.json').read_text())
     def best(name):
         if name in PICK: return PICK[name]
-        seeds = sorted(int(k.rsplit('-', 1)[1]) for k in done if k.rsplit('-', 1)[0] == name); return next((s for s in seeds if done[f'{name}-{s}']['ok']), seeds[0])
+        seeds = sorted(int(k.rsplit('-', 1)[1]) for k in done if k.rsplit('-', 1)[0] == name); return next((s for s in seeds if done[f'{name}-{s}']['ok'] and steady(TAKES / f'{name}-{s}.wav')), seeds[0])
     for who in VOICE:
         info = {}
         for k, (_, _, line, _, level) in LINES.items():
+            if not plays(who, k): continue
             for name, lev, far in ((f'{who}-{k}', level, False), (f'{who}-{k}-heard', .6, True)):
                 x, sr = trim(TAKES / f'{name}-{best(name)}.wav', lev, far); tmp = TAKES / 'tmp.wav.part'; sf.write(tmp, x, sr, format='WAV'); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'wav', '-i', tmp, '-ar', '44100', '-b:a', '96k', OUT / f'{name}.mp3'], check=True); tmp.unlink()
                 if far: info[k]['heard'] = round(len(x) / sr, 2); continue

@@ -70,13 +70,26 @@ export const SCENES = [
     ['after', 2.4, { face: { browSad: 0.7, eyeSmile: 1, mouthSmile: 1 }, body: { pitch: 9, roll: 6, tear: 1, wet: 1, shake: 0.6, breath: 2, blush: 0.55, hand: 1 }, hand: 'chest' }]] },
 ];
 
+/** 배우 AI가 스스로 정한 연기를 읽는다. 지시문은 acting/brief.md, 답은 acting/ai-*.json 에 그대로 있다
+ *  AI는 "손을 목에"라고만 적고 얼마나 드는지는 빼먹거나, 침 삼키기를 몸 칸에 적기도 한다. 뜻은 분명하니 여기서 맞춰 준다 */
+export async function selfDirected() {
+  const read = async (f) => { const r = await fetch(`acting/${f}.json`); if (!r.ok) throw new Error(`연기 지시를 읽지 못했습니다 (${r.status})`); return r.json(); }, list = await read('scenes');
+  return Promise.all(list.map(async (s) => {
+    const a = await read(s.id), cues = a.cues.map(([on, off, c]) => {
+      const { gulp, blink, ...body } = c.body || {}, out = { ...c, body: { ...body, ...(blink !== undefined && { blink }) } }; if (gulp) out.gulp = 1;
+      if (c.hand && !body.hand) out.body.hand = 1; return [on, off, out];
+    });
+    return { ...s, name: `“${s.line}”`, note: a.note, wait: a.wait, rest: a.rest, cues };
+  }));
+}
+
 const LEAD = 0.9; // 상대가 말을 걸기 전, 혼자 있던 얼굴을 보여 주는 시간
 /** 연기를 처음부터 돌린다. 같은 배우, 같은 장면이면 늘 똑같은 연기가 나온다. 소리는 onSound로 알려 준다 */
 export class Player {
   constructor(actor, scene, voice, onSound) {
     Object.assign(this, { actor, scene, voice, onSound, t: 0, next: 0 }); const heard = LEAD + voice.heard, line = heard + scene.wait, after = line + voice.secs, base = { hear: LEAD, heard, line, after }; this.base = base; this.secs = after + scene.rest;
     this.cues = scene.cues.map(([on, off, c]) => ({ ...c, at: Math.max(0, base[on] + off) })).sort((a, b) => a.at - b.at); this.sounds = [['heard', LEAD], ['line', line]];
-    actor.reset(); actor.cue(this.cues[0]); actor.quick = 100; for (let i = 0; i < 60; i++) actor.step(1 / 60); actor.t = 0; actor.nextBlink = 2.5; actor.blinkAt = -9; actor.gulpAt = -9; actor.nextDart = 0.5;
+    actor.reset(); actor.cue(this.cues[0]); actor.quick = 100; for (let i = 0; i < 60; i++) actor.step(1 / 60); actor.t = 0; actor.nextBlink = 2.5 + (actor.tempo % 23) / 9; actor.blinkAt = -9; actor.gulpAt = -9; actor.nextDart = 0.5;
   }
   step(dt) {
     this.t += dt; while (this.cues[this.next] && this.t >= this.cues[this.next].at) this.actor.cue(this.cues[this.next++]);
