@@ -97,7 +97,8 @@ export class Film {
   camera(only = null) {
     const i = only ?? this.cutAt(), c = this.cuts[i]; const key = JSON.stringify([c.type, c.who, c.to, c.adj, c.end, c.lens, c.prop]); if (!this.view || this.view.i !== i || this.view.key !== key) { const last = this.shown?.i === i - 1 ? this.shown.cam : null; this.view = { i, key, v: shots.solve(c, this), e: c.end ? shots.solve({ ...c, adj: c.end }, this) : null, from: c.fx === 'glide' && i ? last || shots.moved(shots.solve(this.cuts[i - 1], this), this.cuts[i - 1].move, 1, this.t) : null }; }
     const end = this.cuts[i + 1]?.at ?? this.length, k = T.MathUtils.clamp((this.t - c.at) / Math.max(1, end - c.at), 0, 1), { v, e, from } = this.view; let cam = shots.moved(v, e ? 'still' : c.move, k, this.clock); if (e) cam = shots.between(cam, shots.moved(e, 'still', k, this.clock), T.MathUtils.smootherstep(k, 0, 1)); if (from && this.t - c.at < 1.4) cam = shots.between(from, cam, T.MathUtils.smootherstep((this.t - c.at) / 1.4, 0, 1), true);
-    if (Number.isFinite(c.blur)) cam.blur = c.blur; cam.roll = (c.roll || 0) * Math.PI / 180; this.shown = { i, cam }; return cam;
+    if (Number.isFinite(c.blur)) cam.blur = c.blur; cam.roll = (c.roll || 0) * Math.PI / 180;
+    const b = this.bodies[c.who], much = { close: 1, eyes: 1, face: 1, low: 1, side: 1, high: 0.8, medium: 0.85, over: 0.8, two: 0.35 }[c.type] || 0; if (this.view.lit !== much + (b ? 0 : 9)) { this.view.lit = much + (b ? 0 : 9); const face = b?.headAt(), to = this.bodies[c.to]?.headAt(); this.stage.aim(b && much ? { much, face, eye: v.pos, look: to ? to.sub(face) : new T.Vector3(Math.sin(b.group.rotation.y), 0, Math.cos(b.group.rotation.y)) } : null); } this.shown = { i, cam }; return cam;
   }
   get caption() { const i = this.times.findIndex((x) => this.t >= x.at - 0.02 && this.t < x.end + 0.35); return i < 0 ? '' : this.plan.beats[i].line; }
   /** 어둠에서 열리고 어둠으로 닫힌다 */
