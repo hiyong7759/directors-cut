@@ -1,79 +1,114 @@
-// 만화풍 배경 시안. 촬영 세트 시안과 같은 카메라 자리에서 배우 뒤에 배경이 어떻게 걸리는지 본다
+// 화면 전체를 잇는다. 대본 → 촬영 계획 → 한 컷 재생 → 고치기 → 영상 저장
 import * as T from 'three';
-import { Actor, LOOKS } from 'toon-actor/actor.js';
-import { room, TIMES, SEATS } from './room.js';
-import { FAR, NEAR } from './kit.js';
+import { Film } from './film.js';
+import { Lens } from './lens.js';
+import { makePlan, readScript } from './script.js';
+import { SCRIPTS } from './scripts.js';
+import { PLACES } from './place.js';
+import { TONE } from './acting.js';
+import { SHOTS, MOVES } from './shots.js';
+import { ROSTER } from './bodies.js';
+import { Sound } from './sound.js';
+import * as ai from './ai.js';
 
-const $ = (id) => document.getElementById(id), canvas = $('view');
-// pos 카메라 자리(미터), at 보는 곳, fov 담는 넓이, blur 배우 뒤를 흐리는 정도
-const SHOTS = [
-  { id: 'all', name: '모두 보이게', pos: [0, 1.5, 3.05], at: [0, 1.02, -0.1], fov: 36, blur: 0 },
-  { id: 'je', name: '지은 얼굴', note: '뒤로 부엌', pos: [0.1, 1.24, 0.76], at: '지은', fov: 27, blur: 1 },
-  { id: 'mh', name: '민호 얼굴', note: '뒤로 책장', pos: [-0.1, 1.28, 0.78], at: '민호', fov: 27, blur: 1 },
-  { id: 'over', name: '지은 어깨 너머 민호', pos: [-1.66, 1.45, 0.56], at: '민호', fov: 30, blur: 0.7 },
-  { id: 'door', name: '문밖에서 엿보기', pos: [1.95, 1.42, 2.95], at: [0.15, 1.02, -0.1], fov: 38, blur: 0 },
-  { id: 'table', name: '식탁 위', pos: [0.35, 1.55, 0.95], at: [0, 0.76, 0.04], fov: 34, blur: 0.4 },
-  { id: 'window', name: '창가', pos: [0.2, 1.45, 0.1], at: [-0.75, 1.42, -2.3], fov: 48, blur: 0, empty: true },
-  { id: 'kitchen', name: '부엌', pos: [0.9, 1.5, 0.35], at: [-2.8, 1.2, 0], fov: 46, blur: 0, empty: true },
-  { id: 'shelf', name: '책장', pos: [-0.9, 1.5, 0.75], at: [2.8, 1.12, 0.05], fov: 42, blur: 0, empty: true },
-];
-const renderer = new T.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
-const world = new T.Scene(), light = room(world), camera = new T.PerspectiveCamera(36, 1.85, 0.05, 20), cast = {}, heads = {};
-let shot = SHOTS[0], time = 'evening', actors = true, turn = [0, 0], last = 0, seen = 0;
+const $ = (id) => document.getElementById(id), el = (tag, props = {}, ...kids) => { const { data, ...rest } = props, n = Object.assign(document.createElement(tag), rest); for (const [k, v] of Object.entries(data || {})) n.setAttribute(k, v); n.append(...kids.filter((k) => k !== null)); return n; };
+const TIMES = { dawn: '새벽', day: '낮', evening: '저녁', night: '밤' }, SKY = { clear: '맑음', cloudy: '흐림', rain: '비', snow: '눈', fog: '안개' };
+const world = new T.Scene(), film = new Film(world), lens = new Lens($('view')), S = { text: SCRIPTS[0].text, plan: null, cast: {}, tab: 'script', playing: false, busy: false, sound: true, canAsk: false, idea: '', made: null };
+let sound = null, last = 0, warned = 0, rec = null; const say = (t = '', warn = false) => { $('note').textContent = t; $('note').className = warn ? 'warn' : ''; }, wait = (t) => { $('wait').hidden = !t; if (t) $('wait').textContent = t; };
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-// ── 배우 뒤 흐리기: 배경만 작게 그려 번지게 한 뒤 그 위에 식탁과 배우를 그린다 ──
-const target = () => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 0 }), soft = [target(), target()], tiny = new T.WebGLRenderTarget(1, 1);
-const lens = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), sheet = new T.Mesh(new T.PlaneGeometry(2, 2)), page = new T.Scene().add(sheet); sheet.frustumCulled = false;
-const V2 = `varying vec2 v; void main() { v = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
-const smear = new T.ShaderMaterial({ uniforms: { map: { value: null }, step: { value: new T.Vector2() } }, vertexShader: V2, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D map; uniform vec2 step; varying vec2 v; void main() { vec4 c = vec4( 0.0 ); float n = 0.0; for ( float i = -8.0; i <= 8.0; i++ ) { float w = exp( - i * i / 26.0 ); c += texture2D( map, v + step * i ) * w; n += w; } gl_FragColor = c / n; }` });
-const lay = new T.ShaderMaterial({ uniforms: { map: { value: null } }, vertexShader: V2, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D map; varying vec2 v; void main() { gl_FragColor = vec4( texture2D( map, v ).rgb, 1.0 );\n#include <colorspace_fragment>\n}` });
-function render() {
-  const w = canvas.width, h = canvas.height, on = actors && !shot.empty; for (const a of Object.values(cast)) a.seat.visible = on;
-  // 그림자는 모든 것을 보고 만들어야 한다. 따로 그리면 배우 그림자가 벽에서 빠진다
-  camera.layers.enableAll(); if (renderer.shadowMap.needsUpdate) { renderer.setRenderTarget(tiny); renderer.clear(); renderer.render(world, camera); }
-  const blur = shot.blur;
-  if (!blur) { renderer.setRenderTarget(null); renderer.clear(); renderer.render(world, camera); return; }
-  const sw = Math.round(w / 2), sh = Math.round(h / 2); if (soft[0].width !== sw || soft[0].height !== sh) soft.forEach((s) => s.setSize(sw, sh));
-  camera.layers.set(FAR); renderer.setRenderTarget(soft[0]); renderer.clear(); renderer.render(world, camera);
-  sheet.material = smear; const r = blur * 0.0021;
-  for (const [a, b, x, y] of [[0, 1, r * sh / sw, 0], [1, 0, 0, r]]) { smear.uniforms.map.value = soft[a].texture; smear.uniforms.step.value.set(x, y); renderer.setRenderTarget(soft[b]); renderer.render(page, lens); }
-  sheet.material = lay; lay.uniforms.map.value = soft[0].texture; renderer.setRenderTarget(null); renderer.clear(); renderer.render(page, lens);
-  camera.layers.set(NEAR); camera.layers.enable(0); renderer.render(world, camera);
+// ── 찍기 ──
+/** 배역마다 성별이 맞는 배우를 겹치지 않게 고른다 */
+function casting(plan) { const used = new Set(), out = {}; plan.people.forEach((n) => { const kept = S.cast[n] && ROSTER.find((r) => r.id === S.cast[n]); let sex = plan.sexes[n]; if (!sex) sex = GUESS.find(([, r]) => r.test(n))?.[0]; const age = +plan.ages[n] || 30, list = ROSTER.filter((r) => !r.extra), fit = list.filter((r) => !used.has(r.id)).sort((a, b) => (b.sex === sex) - (a.sex === sex) || Math.abs((a.age || 28) - age) - Math.abs((b.age || 28) - age)); const pick = kept || fit[0] || list.find((r) => r.sex === sex) || list[0]; used.add(pick.id); out[n] = pick.id; }); return out; }
+const GUESS = [['여', /(은|희|아|서|연|영|경|숙|미|윤|나|정|주|진|린|하|엄마|누나|언니|할머니|아내|여자|이모)$/], ['남', /(호|현|훈|수|준|우|석|철|식|민|성|혁|오|재|빈|찬|규|환|태|아빠|형|오빠|할아버지|남편|남자|삼촌)$/]];
+async function shoot(plan, { from = 0, keep = false } = {}) {
+  pause(); S.busy = true; S.plan = plan; if (!keep) S.cast = {}; S.cast = casting(plan); wait('세트를 짓는 중'); $('title').textContent = plan.title || PLACES[plan.place]?.name || plan.custom?.name || '';
+  try { await film.load(plan, S.cast, wait); wait(''); S.busy = false; if (from) film.seek(Math.min(from, film.length - 1)); lane(); panel(); draw(true); } catch (e) { S.busy = false; console.error(e); wait('배우를 부르지 못했습니다. 새로고침해 주세요.'); }
 }
-function frame() {
-  const w = canvas.clientWidth, h = canvas.clientHeight, p = renderer.getPixelRatio(); if (!w || !h) return false;
-  if (canvas.width !== Math.round(w * p) || canvas.height !== Math.round(h * p)) renderer.setSize(w, h, false);
-  const at = new T.Vector3(...(typeof shot.at === 'string' ? heads[shot.at] || [SEATS[shot.at][0], 1.2, 0] : shot.at)), from = new T.Vector3(...shot.pos).sub(at), s = new T.Spherical().setFromVector3(from);
-  s.theta += turn[0]; s.phi = T.MathUtils.clamp(s.phi + turn[1], 0.35, 1.75); camera.position.setFromSpherical(s).add(at); camera.position.clamp(new T.Vector3(-2.2, 0.2, -1.8), new T.Vector3(2.4, 2.55, 3.5));
-  camera.fov = shot.fov; camera.aspect = w / h; if (camera.aspect < 1.4) camera.fov = Math.min(75, 2 * Math.atan(Math.tan(shot.fov * Math.PI / 360) * 1.4 / camera.aspect) * 180 / Math.PI); // 세로 화면에서도 옆이 잘리지 않게 넓힌다
-  camera.lookAt(at); camera.updateProjectionMatrix(); return true;
+/** 장소와 배우는 두고 시간표만 다시 짠다 */
+function redo() { const t = film.t; pause(); film.compile(); film.seek(t); lane(); panel(); draw(true); }
+async function byScript(useAI) {
+  const s = readScript(S.text); if (!s.beats.length) return say('대사를 "이름: 할 말" 모양으로 한 줄 이상 써 주세요.', true); let extra = {}; say('');
+  if (useAI) { pause(); S.busy = true; panel(); wait('조감독이 대본을 읽고 촬영을 준비하는 중'); try { extra = await ai.prepare(S.text, s.beats); } catch (e) { say(`${ai.whyFailed(e, '조감독')} 우선 대본의 낱말만 보고 찍었습니다.`, true); } S.busy = false; }
+  await shoot(makePlan(S.text, extra)); if (s.people.length > 4) say('한 컷에는 네 사람까지 나옵니다. 앞의 네 사람만 찍었습니다.', true); play(0);
+}
+
+// ── 재생 ──
+function play(from = film.t >= film.length - 0.1 ? 0 : film.t) {
+  if (S.busy || !S.plan) return; if (from !== film.t || from === 0) film.seek(from); S.playing = true; last = performance.now(); $('play').textContent = '멈춤';
+  if (S.sound || rec) { sound ||= new Sound(); sound.start(film.def.sound, { weather: S.plan.weather, inside: !!film.def.in, tones: S.plan.beats.map((b) => b.tone), length: film.length - from }); }
+}
+function pause() { S.playing = false; $('play').textContent = '재생'; sound?.stop(); if (rec) rec.cancel(); }
+film.onSound = (kind, n) => { if (S.playing && (S.sound || rec)) sound?.effect(kind, n); };
+let big = [0, 0]; const fit = () => { const r = $('screen').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(Math.min(1920, r.width * k) / 2) * 2; big = [w, Math.round(w / 1.85 / 2) * 2]; slow = 1; draw(true); };
+let slow = 1, spent = 0, count = 0;
+function draw(shadows = true) {
+  if (!film.stage || S.busy) return; const [w, h] = rec ? [1280, 692] : big.map((v) => Math.round((v * slow) / 2) * 2); if (!w) return; const c = film.camera(); lens.draw(world, c, { fade: S.playing || rec ? film.fade : 1, t: film.t, w, h, shadows }); const text = film.caption; if ($('sub').textContent !== text) $('sub').textContent = text;
+  $('clock').textContent = `${clock(film.t)} / ${clock(film.length)}`; $('head').style.left = `${(film.t / film.length) * 100}%`; const i = film.cutAt(); if (i !== S.cut) { S.cut = i; for (const [n, b] of [...$('cuts').children].entries()) b.classList.toggle('now', n === i); if (S.tab === 'camera' && !S.playing) panel(); } const li = film.times.findIndex((x) => film.t >= x.start && film.t < x.end + 0.3); if (li !== S.at) { S.at = li; for (const [n, b] of [...$('lines').children].entries()) b.classList.toggle('now', n === li); }
 }
 function tick(now) {
-  requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (actors && !shot.empty) for (const a of Object.values(cast)) { a.step(Math.min(dt, 1 / 30)); }
-  if (seen++ % 3 === 0) renderer.shadowMap.needsUpdate = true; if (frame()) render();
+  requestAnimationFrame(tick); if (!S.playing) return; const dt = Math.min(rec ? 1 : 0.1, (now - last) / 1000); last = now; const going = film.step(dt); draw(count % 2 === 0 || !!rec); rec?.frame();
+  // 느린 기기에서는 그리는 크기를 줄여 끊기지 않게 한다
+  spent += dt; count++; if (count === 40) { const each = spent / count; if (!rec) { if (each > 0.034 && slow > 0.5) slow *= 0.82; } count = spent = 0; } if (!going) { rec ? rec.done() : (pause(), draw()); }
 }
 
-/** 의자에 앉힌다. 다리만 접고 엉덩이를 방석 높이에 맞춘다 */
-async function sit(name, file, mood) {
-  const url = import.meta.resolve(`toon-actor/actors/${file}.glb`), a = await Actor.load(url, (n) => { got[file] = n; tell(); }, LOOKS[file]), [x, z, ry] = SEATS[name];
-  const f = a.vrm.meta.metaVersion === '0' ? 1 : -1; for (const s of ['left', 'right']) { const d = s === 'left' ? 1 : -1; a.bone(`${s}UpperLeg`).rotation.set(f * 1.5, 0, d * f * 0.05); a.bone(`${s}LowerLeg`).rotation.set(-f * 1.5, 0, 0); }
-  const stance = a.stance.bind(a); a.stance = (fist) => { stance(fist); for (const [s, d] of [['left', 1], ['right', -1]]) { a.bone(`${s}UpperArm`).rotation.set(f * 0.42, 0, d * f * 1.2); a.bone(`${s}LowerArm`).rotation.set(0, -d * f * 1.0, 0); } };
-  a.cue(mood); a.step(0.01); a.root.updateMatrixWorld(true); const hip = a.vrm.humanoid.getRawBoneNode('hips').getWorldPosition(new T.Vector3());
-  a.seat = new T.Group(); a.seat.add(a.root); a.root.position.y += 0.565 - hip.y; a.seat.position.set(x, 0, z); a.seat.rotation.y = ry; a.seat.translateZ(-0.05); world.add(a.seat); a.vrm.springBoneManager?.reset(); for (let i = 0; i < 60; i++) a.step(1 / 60);
-  a.seat.updateMatrixWorld(true); heads[name] = a.vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).toArray(); heads[name][1] += 0.03; cast[name] = a;
+// ── 컷 순서 띠 ──
+function lane() {
+  S.cut = S.at = -2; const pc = (t) => `${(t / film.length) * 100}%`; $('cuts').replaceChildren(...film.cuts.map((c, i) => { const b = el('button', { textContent: `${i + 1} ${['place', 'wide', 'two', 'thing'].includes(c.type) ? { place: '장소', wide: '모두', two: '둘이', thing: '물건' }[c.type] : c.who}`, title: `${SHOTS[c.type].name}, ${c.who || ''}`, onclick: () => { pause(); film.seek(Math.min(c.at + 0.45, film.length)); if (S.tab !== 'camera') { S.tab = 'camera'; } S.cut = -2; draw(); panel(); } }); b.style.left = pc(c.at); b.style.width = pc((film.cuts[i + 1]?.at ?? film.length) - c.at); return b; }));
+  $('lines').replaceChildren(...film.times.map((t, i) => { const s = el('span', { textContent: `${S.plan.beats[i].who}: ${S.plan.beats[i].line}`, onclick: () => { const on = S.playing; pause(); film.seek(Math.max(0, t.at - 0.3)); on ? play(film.t) : draw(); } }); s.style.left = pc(t.at); s.style.width = `calc(${pc(t.end - t.at)} - 2px)`; return s; }));
 }
-const got = {}, SIZE = 7690632 + 7923964, tell = () => { $('loading').textContent = `배우를 부르는 중 ${Math.min(99, Math.round((got.man || 0) + (got.woman || 0)) / SIZE * 100 | 0)}%`; };
 
-function press(box, key, value) { for (const b of $(box).querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset[key] === value); }
-const pick = (s) => { shot = s; turn = [0, 0]; press('shots', 'shot', s.id); }, clock = (t) => { time = t; light(TIMES[t]); renderer.shadowMap.needsUpdate = true; press('times', 'time', t); };
-for (const s of SHOTS) { const b = document.createElement('button'), n = document.createElement('strong'); n.textContent = s.name; b.dataset.shot = s.id; b.append(n); if (s.note) { const e = document.createElement('span'); e.textContent = s.note; b.append(e); } b.onclick = () => pick(s); $('shots').append(b); }
-for (const [id, t] of Object.entries(TIMES)) { const b = document.createElement('button'); b.textContent = t.name; b.dataset.time = id; b.onclick = () => clock(id); $('times').append(b); }
-$('people').onclick = () => { actors = !actors; $('people').setAttribute('aria-pressed', actors); $('people').textContent = actors ? '배우 있음' : '배우 없음'; };
-canvas.onpointerdown = (e) => { let x = e.clientX, y = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.onpointermove = (v) => { turn[0] -= (v.clientX - x) * 0.005; turn[1] -= (v.clientY - y) * 0.004; x = v.clientX; y = v.clientY; }; canvas.onpointerup = canvas.onpointercancel = () => { canvas.onpointermove = null; }; };
-canvas.ondblclick = () => { turn = [0, 0]; };
+// ── 오른쪽 판 ──
+const pick = (map, now, on, label) => el('div', { className: 'row', data: { role: 'group', 'aria-label': label } }, ...Object.entries(map).map(([k, v]) => el('button', { textContent: v, onclick: () => on(k), data: { 'aria-pressed': k === now } })));
+const choose = (list, now, on, label) => { const s = el('select', { onchange: (e) => on(e.target.value), data: { 'aria-label': label } }, ...list.map(([k, v]) => el('option', { value: k, textContent: v }))); s.value = now; return s; };
+const PANELS = {
+  script() {
+    const area = el('textarea', { id: 'text', value: S.text, spellcheck: false, oninput: (e) => { S.text = e.target.value; }, data: { 'aria-label': '대본' } }), sample = choose([['', '보기 대본 고르기'], ...SCRIPTS.map((s, i) => [i, s.title])], '', (i) => { if (i === '') return; S.text = SCRIPTS[i].text; S.made = null; byScript(false); }, '보기 대본');
+    return [sample, ...(S.canAsk ? [el('textarea', { rows: 2, value: S.idea, placeholder: '찍고 싶은 장면을 한두 문장으로 적으면 작가가 대본을 씁니다', oninput: (e) => { S.idea = e.target.value; }, data: { 'aria-label': '장면 아이디어' } }), el('button', { textContent: '작가에게 대본 맡기기', disabled: S.busy, onclick: write })] : []), area, el('p', { className: 'quiet', textContent: '장소: 로 시작하는 줄에 시간과 장소를, 괄호 안에 동작을, 이름: 뒤에 대사를 적습니다.' }), el('button', { className: 'go', textContent: '이 대본으로 찍기', disabled: S.busy, onclick: () => byScript(S.canAsk) })];
+  },
+  place() {
+    const p = S.plan, light = (k, v) => { Object.assign(p, { [k]: v }); film.relight(); const again = k === 'weather'; again ? rebuild() : (panel(), draw()); }, mood = (k, min, max, label) => [el('label', { textContent: label, htmlFor: k }), el('input', { id: k, type: 'range', min, max, step: 0.05, value: p.mood[k] ?? (k === 'bright' ? 1 : 0), oninput: (e) => { p.mood = { ...p.mood, [k]: +e.target.value }; film.relight(); draw(); } })];
+    const places = Object.entries(PLACES).map(([k, v]) => [k, v.name]); if (S.made || p.custom) { S.made = p.custom || S.made; places.unshift(['custom', `${S.made.name} (새로 지은 곳)`]); }
+    return [el('h2', { textContent: '장소' }), choose(places, p.custom ? 'custom' : p.place, (k) => { p.custom = k === 'custom' ? S.made : null; p.place = k === 'custom' ? null : k; rebuild(); }, '장소'), el('h2', { textContent: '시간' }), pick(TIMES, p.time, (k) => light('time', k), '시간'), el('h2', { textContent: '날씨' }), pick(SKY, p.weather, (k) => light('weather', k), '날씨'), el('h2', { textContent: '불' }), pick({ on: '켜기', off: '끄기' }, p.lamps ? 'on' : 'off', (k) => light('lamps', k === 'on'), '불'), el('h2', { textContent: '분위기' }), el('div', { className: 'set' }, ...mood('bright', 0.5, 1.4, '밝기'), ...mood('warm', -1, 1, '따뜻함')), el('h2', { textContent: '지나가는 사람' }), pick({ 0: '없음', 2: '조금', 4: '많이' }, String(p.crowd ?? 2), (k) => { p.crowd = +k; rebuild(); }, '지나가는 사람')];
+  },
+  camera() {
+    const i = film.cutAt(), c = film.cuts[i], edit = (e) => { (S.plan.edits ||= {})[i] = { ...S.plan.edits[i], ...e }; Object.assign(c, e); film.view = null; S.cut = -2; const at = $('panel').scrollTop; lane(); draw(); panel(); $('panel').scrollTop = at; };
+    return [el('h2', { textContent: `${i + 1}번째 화면` }), el('p', { className: 'quiet', textContent: '아래 띠에서 화면을 고르고 바꿉니다. 멈춘 동안 큰 화면을 끌면 카메라가 돌고, 휠을 굴리면 다가갑니다.' }), S.plan.people.length > 1 ? pick(Object.fromEntries(S.plan.people.map((p) => [p, p])), c.who, (who) => edit({ who, to: S.plan.people.find((p) => p !== who), adj: null }), '누구를 찍을지') : null, el('h2', { textContent: '움직임' }), pick(MOVES, c.move, (move) => edit({ move }), '카메라 움직임'), el('h2', { textContent: '화면' }), el('div', { className: 'shots' }, ...Object.entries(SHOTS).filter(([k]) => k !== 'thing' || c.prop || Object.keys(film.stage.things).length).map(([k, s]) => el('button', { onclick: () => edit({ type: k, adj: null, ...(k === 'thing' && !c.prop ? { prop: S.plan.props.find((p) => film.stage.things[p]) || Object.keys(film.stage.things)[0] } : {}) }), data: { 'aria-pressed': k === c.type } }, s.name, el('span', { textContent: s.why })))), c.adj ? el('button', { textContent: '카메라 처음 자리로', onclick: () => edit({ adj: null }) }) : null].filter(Boolean);
+  },
+  cast() {
+    const p = S.plan, list = ROSTER.map((r) => [r.id, r.name]);
+    return [el('h2', { textContent: '배우' }), ...p.people.map((n) => el('div', { className: 'role' }, el('b', { textContent: n }), choose(list, S.cast[n], (id) => { S.cast[n] = id; rebuild(); }, `${n} 역 배우`))), el('h2', { textContent: '대사마다 연기' }), S.canAsk ? el('button', { textContent: '배우에게 연기 맡기기', disabled: S.busy, onclick: perform }) : null, ...p.beats.map((b, i) => el('div', { className: 'line' }, el('p', {}, el('b', { textContent: `${b.who} ` }), b.line), choose([...(b.cue ? [['own', '배우가 정한 대로']] : []), ...Object.entries(TONE).map(([k, t]) => [k, t.name])], b.cue && !b.plain ? 'own' : b.tone, (k) => { if (k === 'own') b.plain = false; else { b.tone = k; b.plain = true; } if (b.plain && b.cue) { b.kept = b.cue; b.cue = null; } else if (!b.plain && b.kept) b.cue = b.kept; const t = film.times[i].at; redo(); film.seek(Math.max(0, t - 0.4)); play(film.t); }, `${b.who}의 말투`), b.think ? el('p', { className: 'think', textContent: b.think }) : null))].filter(Boolean);
+  },
+};
+function panel() { for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === S.tab); $('panel').replaceChildren(...(S.plan || S.tab === 'script' ? PANELS[S.tab]() : [])); }
+const rebuild = () => shoot(S.plan, { from: film.t, keep: true });
 
-clock(time); pick(shot); requestAnimationFrame(tick);
-Promise.all([sit('지은', 'woman', { face: { mouthSmile: 0.25, browSoft: 0.2 }, body: { lookY: 2 } }), sit('민호', 'man', { face: { mouthSmile: 0.15 }, body: { pitch: 2 } })]).then(() => { $('loading').hidden = true; document.body.dataset.ready = '1'; }).catch((e) => { console.error(e); $('loading').textContent = '배우를 부르지 못했습니다. 새로고침해 주세요.'; });
-window.stage = { pick: (id) => pick(SHOTS.find((s) => s.id === id)), clock, renderer };
+async function write() {
+  if (!S.idea.trim()) return say('찍고 싶은 장면을 먼저 적어 주세요.', true); S.busy = true; panel(); say('작가가 대본을 쓰는 중입니다.');
+  try { S.text = await ai.writeScript(S.idea); say('작가가 대본을 썼습니다. 고칠 곳을 고친 뒤 찍어 보세요.'); } catch (e) { say(ai.whyFailed(e, '작가'), true); } S.busy = false; panel();
+}
+async function perform() {
+  const p = S.plan, todo = p.beats.map((_, i) => i); let done = 0, failed = null; S.busy = true; panel(); say(`배우가 대사마다 연기를 정하는 중입니다. 0/${todo.length}`);
+  await Promise.all([0, 1, 2].map(async () => { while (todo.length && !failed) { const i = todo.shift(); try { const r = await ai.act(p, i); Object.assign(p.beats[i], { cue: { say: r.say, after: r.after }, think: r.think, plain: false }); say(`배우가 대사마다 연기를 정하는 중입니다. ${++done}/${p.beats.length}`); } catch (e) { if (e?.code === 'invalid_json') continue; failed = e; } } }));
+  S.busy = false; failed ? say(ai.whyFailed(failed, '배우'), true) : say('배우가 정한 연기로 바꿨습니다.'); if (done) { redo(); play(0); } else panel();
+}
+
+// ── 영상 저장 ──
+async function save() {
+  if (rec || S.busy) return; const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t)); if (!type) return say('이 브라우저에서는 영상을 만들 수 없습니다. 크롬이나 사파리에서 열어 주세요.', true);
+  pause(); sound ||= new Sound(); const c = el('canvas', { width: 1280, height: 720 }), g = c.getContext('2d'), stream = c.captureStream(30); for (const t of sound.tap.stream.getAudioTracks()) stream.addTrack(t); const m = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 9e6 }), parts = []; m.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  const end = (keep) => new Promise((ok) => { m.onstop = () => ok(keep ? new Blob(parts, { type: type.split(';')[0] }) : null); m.state === 'inactive' ? ok(null) : m.stop(); }), finish = () => { rec = null; $('save').textContent = '영상으로 저장'; };
+  rec = { frame() { g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.drawImage(lens.gl.domElement, 0, 14, 1280, 692); const t = film.caption; if (t) { g.font = "500 34px 'IBM Plex Sans KR', sans-serif"; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 10; g.fillStyle = '#fff'; const words = t.split(' '), rows = ['']; for (const w of words) { const next = `${rows.at(-1)} ${w}`.trim(); g.measureText(next).width > 1060 ? rows.push(w) : (rows[rows.length - 1] = next); } rows.forEach((r, i) => { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.strokeText(r, 640, 664 - (rows.length - 1 - i) * 44); g.fillText(r, 640, 664 - (rows.length - 1 - i) * 44); }); g.shadowBlur = 0; } },
+    async done() { const r = rec; r.over = true; S.playing = false; sound.stop(); const blob = await end(true); finish(); $('play').textContent = '재생'; draw(); const name = `${(S.plan.title || '한 컷').replace(/[\\/:*?"<>|]/g, '')}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`; S.file = { name, blob }; const d = await S.down; if (d) { try { await d.save({ filename: name, data: blob }); say('영상을 저장했습니다.'); } catch (e) { say(e?.code === 'declined' || e?.code === 'cancelled' ? '저장을 그만두었습니다.' : '영상을 저장하지 못했습니다. 다시 눌러 주세요.', true); } } else { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); say('영상을 저장했습니다.'); } },
+    cancel() { if (this.over) return; end(false); finish(); say('영상 만들기를 멈췄습니다.'); } };
+  say('처음부터 끝까지 재생하면서 영상을 만듭니다. 끝날 때까지 이 화면을 열어 두세요.'); $('save').textContent = '만드는 중'; film.seek(0); draw(); rec.frame(); m.start(1000); play(0);
+}
+
+// ── 손으로 카메라 돌리기 ──
+const free = () => !S.playing && !S.busy && S.plan; $('view').addEventListener('pointerdown', (e) => { if (!free()) return; const from = [e.clientX, e.clientY], i = film.cutAt(), c = film.cuts[i], was = { turn: 0, tilt: 0, zoom: 1, ...c.adj }; let moved = false; $('view').setPointerCapture(e.pointerId); const move = (m) => { moved = true; c.adj = { ...was, turn: was.turn - (m.clientX - from[0]) * 0.005, tilt: was.tilt - (m.clientY - from[1]) * 0.004 }; draw(false); }, up = () => { $('view').removeEventListener('pointermove', move); if (moved) { (S.plan.edits ||= {})[i] = { ...S.plan.edits[i], adj: c.adj }; S.tab === 'camera' && panel(); } }; $('view').addEventListener('pointermove', move); $('view').addEventListener('pointerup', up, { once: true }); $('view').addEventListener('pointercancel', up, { once: true }); });
+$('view').addEventListener('wheel', (e) => { if (!free()) return; e.preventDefault(); const i = film.cutAt(), c = film.cuts[i]; c.adj = { turn: 0, tilt: 0, ...c.adj, zoom: T.MathUtils.clamp((c.adj?.zoom || 1) * Math.exp(e.deltaY * 0.001), 0.35, 2.4) }; (S.plan.edits ||= {})[i] = { ...S.plan.edits[i], adj: c.adj }; draw(false); }, { passive: false });
+$('view').className = 'free'; $('play').onclick = () => (S.playing ? (pause(), draw(), panel()) : play()); $('save').onclick = save; $('sound').onclick = () => { S.sound = !S.sound; $('sound').setAttribute('aria-pressed', S.sound); if (!S.sound) sound?.stop(); else if (S.playing) play(film.t); };
+$('tabs').onclick = (e) => { const t = e.target.dataset.tab; if (t && !(S.busy && t !== 'script')) { S.tab = t; panel(); } }; addEventListener('keydown', (e) => { if (e.code === 'Space' && !/TEXTAREA|SELECT|BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } }); addEventListener('resize', fit);
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.playing) pause(); });
+S.down = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null); ai.hasAI().then((ok) => { S.canAsk = ok; if (S.tab === 'script') panel(); }); panel(); fit(); requestAnimationFrame(tick); shoot(makePlan(S.text)).then(() => { film.seek(4.5); draw(); });
+if (/^(localhost|127\.)/.test(location.hostname)) Object.assign(window, { film, S, lens, world, play, pause, draw });

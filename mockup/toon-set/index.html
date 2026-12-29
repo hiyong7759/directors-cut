@@ -2,8 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>만화풍 배경: 저녁 식탁 집</title>
-<meta name="claude:search" content="디렉터스 컷 만화풍 배경 시안. 저녁 식탁이 있는 집의 부엌, 창가, 책장, 차려 놓은 음식을 3D로 보고, 카메라 자리와 저녁·낮·늦은 밤을 바꿔 가며 만화풍 배우 뒤에 배경이 어떻게 걸리는지 확인한다.">
+<title>대본으로 찍는 영화 한 컷</title>
+<meta name="claude:search" content="디렉터스 컷 촬영 시안. 대본을 쓰면 장소, 소품, 시간과 날씨, 카메라 앵글, 배우의 동작과 표정이 정해져 만화풍 3D 배우가 한 컷을 연기한다. 화면과 연기를 고치고 영상 파일로 저장한다.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -11,17 +11,16 @@
 </head>
 <body>
 <main>
-  <section class="screen" aria-label="세트 화면">
-    <canvas id="view" aria-label="고른 카메라가 본 집. 끌면 둘러봅니다"></canvas>
-    <p id="loading" role="status">배우를 부르는 중</p>
+  <section id="stage" aria-label="찍은 화면">
+    <div id="screen"><canvas id="view" aria-label="지금 화면. 멈춘 동안 끌면 카메라가 돕니다"></canvas><p id="sub" aria-live="off"></p><p id="wait" role="status">배우를 부르는 중</p></div>
+    <div id="bar"><button id="play" class="main">재생</button><span id="clock">0:00</span><h1 id="title"></h1><button id="sound" aria-pressed="true">소리</button><button id="save">영상으로 저장</button></div>
+    <div id="lane" aria-label="컷 순서"><div id="cuts"></div><div id="lines"></div><i id="head"></i></div>
+    <p id="note" role="status"></p>
   </section>
-  <section class="desk">
-    <h1>저녁 식탁 집</h1>
-    <div class="row"><div class="pick" id="times" role="group" aria-label="시간"></div><button id="people" aria-pressed="true">배우 있음</button></div>
-    <h2>카메라</h2>
-    <div id="shots" role="group" aria-label="카메라"></div>
-    <p class="tip">화면을 끌면 둘러보고, 두 번 누르면 처음 자리로 돌아옵니다.</p>
-  </section>
+  <aside>
+    <div id="tabs" role="tablist"><button role="tab" data-tab="script">대본</button><button role="tab" data-tab="place">장면</button><button role="tab" data-tab="camera">카메라</button><button role="tab" data-tab="cast">연기</button></div>
+    <div id="panel" role="tabpanel"></div>
+  </aside>
 </main>
 <script type="module" src="main.js"></script>
 </body>
