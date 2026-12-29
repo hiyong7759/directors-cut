@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>만화풍 배우 표정 연기</title>
+<meta name="claude:search" content="디렉터스 컷 만화풍 배우 표정 연기 시안">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js"}}</script>
+</head>
+<body>
+<main>
+  <section class="screen" aria-label="배우 화면">
+    <canvas id="view"></canvas>
+    <p id="subtitle" aria-live="polite"></p>
+    <p id="loading" role="status">배우를 부르는 중</p>
+  </section>
+  <section class="desk">
+    <div class="row">
+      <div class="pick" id="actors" role="group" aria-label="배우"><button data-actor="man" aria-pressed="true">남자 배우</button><button data-actor="woman" aria-pressed="false">여자 배우</button></div>
+      <div class="pick" id="shots" role="group" aria-label="카메라 거리"><button data-shot="close" aria-pressed="true">얼굴</button><button data-shot="bust" aria-pressed="false">가슴</button><button data-shot="full" aria-pressed="false">전신</button></div>
+    </div>
+    <h1>같은 대사, 다른 연기</h1>
+    <ul id="same"></ul>
+    <h2>다른 장면</h2>
+    <ul id="more"></ul>
+    <button id="again" class="again">다시 연기</button>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
