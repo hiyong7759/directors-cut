@@ -33,7 +33,11 @@ const shelf = () => new Promise((ok, no) => { const r = indexedDB.open('director
 const kept = async (mode, run) => { try { const db = await shelf(); return await new Promise((ok, no) => { const t = db.transaction('files', mode), r = run(t.objectStore('files')); t.oncomplete = () => { db.close(); ok(r.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }); } catch { return undefined; } }; // 저장을 막아 둔 브라우저에서는 매번 새로 받는다
 const bytes = (b64) => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
 /** 모델은 글자로 바꿔 자바스크립트 파일에 담겨 있다. 바로 받을 수 없는 화면에서는 스크립트로 불러온다 */
-async function piece(url) { try { const r = await fetch(url); if (r.ok) { const s = await r.text(); return bytes(s.slice(s.indexOf('"') + 1, s.lastIndexOf('"'))); } } catch { /* 아래에서 다시 */ } return bytes((await import(url)).default); }
+let direct = true; // 바로 받기가 한 번 막히면 그다음부터는 시도하지 않는다
+async function piece(url) {
+  if (direct) { try { const r = await fetch(url); if (r.ok) { const s = await r.text(); return bytes(s.slice(s.indexOf('"') + 1, s.lastIndexOf('"'))); } } catch { direct = false; } }
+  try { return bytes((await import(url)).default); } catch { return bytes((await import(url.replace(NPM, 'https://unpkg.com/'))).default); }
+}
 async function collect(onBytes) {
   const out = {}; let got = 0; const more = (n) => { got += n; onBytes?.(Math.min(got, TOTAL), TOTAL); };
   for (const [name, parts] of Object.entries(FILES)) {
