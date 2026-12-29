@@ -32,13 +32,13 @@ export class Hands {
   }
   step(dt) {
     const { actor } = this, t = actor.t; for (const s of ['right', 'left']) {
-      const A = this.arm[s], g = A.g, live = g && t >= A.from && t < A.till; const speed = live ? 1 / (A.stroke * 0.95) : 1 / 0.65; A.up = T.MathUtils.clamp(A.up + (live ? dt : -dt) * speed, 0, 1); const clench = A.fist > t ? 1 : 0; A.clench = (A.clench || 0) + (clench - (A.clench || 0)) * (1 - Math.exp(-dt * 7)); if (A.clench > 0.02) actor.curl(s, A.clench * 1.15, A.clench * 1.15);
+      const A = this.arm[s], g = A.g, live = g && t >= A.from && t < A.till; const speed = live ? 1 / (A.stroke * 0.95) : 1 / 0.65; A.up = T.MathUtils.clamp(A.up + (live ? dt : -dt) * speed, 0, 1); const clench = A.fist > t ? 1 : 0; A.clench = (A.clench || 0) + (clench - (A.clench || 0)) * (1 - Math.exp(-dt * 7)); const fist = Math.max(actor.now.fist, A.clench), c = live && g.curl ? g.curl : [0.28 + fist * 0.9, 0.42 + fist * 0.8]; A.curl = A.curl ? A.curl.map((v, i) => v + (c[i] - v) * (1 - Math.exp(-dt * 9))) : [...c]; actor.curl(s, ...A.curl);
       if (!g || A.up <= 0) { actor.hands[`${s}Act`] = null; if (!live && g && t > A.till) A.g = null; continue; }
       const p = t - A.from, k = S(p, A.stroke * 0.5, A.stroke * 1.05), over = p > A.stroke ? Math.exp(-(p - A.stroke) * 7) * Math.sin((p - A.stroke) * 14) * 0.25 : 0; A.place.at.lerpVectors(A.a, A.b, k + (g.touch ? 0 : over)); const after = Math.max(0, p - A.stroke), hold = live ? 1 : 0;
       if (g.wave) A.place.at.x += Math.sin(after * 11) * g.wave * Math.exp(-after * 0.9) * hold; if (g.rub) A.place.at.y += Math.sin(after * 6) * g.rub * hold; if (g.beat) A.place.at.y += (Math.max(0, Math.sin(after * 7.5 - 0.4)) * g.beat * Math.exp(-after * 0.7) + actor.open * -0.012) * hold; if (!g.touch) A.place.at.y -= actor.open * 0.012 * A.size;
       // 탁자 앞에서는 손이 상판 아래로 들어가지 않게 올린다
       const desk = actor.body.desk; if (desk && !g.touch) { const big = actor.root.getWorldScale(new T.Vector3()).x, y = (A.place.from.getWorldPosition(new T.Vector3()).y - actor.root.getWorldPosition(new T.Vector3()).y); A.place.at.y = Math.max(A.place.at.y, (desk + 0.075 - y) / big); }
-      const e = S(A.up, 0, 1); actor.reach(A.up, A.place, s, `${s}Act`); const c = g.curl; actor.curl(s, c[0], c[1], e);
+      actor.reach(A.up, A.place, s, `${s}Act`);
     }
   }
 }
