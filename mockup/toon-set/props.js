@@ -4,18 +4,18 @@ import * as T from 'three';
 import { box, can, ball, lathe, paint, strokes, toon, contact, rnd } from './kit.js';
 
 const H = Math.PI / 2, OAK = '#a8744c', DARK = '#6b4632', CREAM = '#efe3cd', IRON = '#3d3a3c', STEEL = '#cfd5d6', LEAF = ['#5d8a4e', '#77a35d', '#4c7646', '#8bb46b'];
-const kept = new Map(), once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
+const kept = new Map(); export const once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
 export const flat = (w, h) => new T.PlaneGeometry(w, h), pic = (map, more) => toon({ map, ...more });
 export const grain = (base) => once(`grain${base}`, () => pic(paint(512, 512, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); strokes(g, w, h, ['#4d2a1a', '#ffd9a8', '#7a4a30'], 150, 460, 7, 0.13); for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(80,42,24,.16)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, i * 110 + 20); g.bezierCurveTo(170, i * 110 - 20, 330, i * 110 + 70, 512, i * 110 + 20); g.stroke(); } })));
 const wood = () => grain('#b27d52'), darkWood = () => grain('#7d5139');
 /** 어두워지면 스스로 빛나는 면. 밝기는 시간에 맞춰 place.js가 바꾼다 */
 export const glow = (map, power = 1, color = '#ffffff') => { const m = toon({ map, emissiveMap: map, emissive: color }); m.userData.glow = power; return m; };
-const lit = (color, power = 1) => once(`lit${color}${power}`, () => { const m = toon({ color, emissive: color }); m.userData.glow = power; return m; });
+export const lit = (color, power = 1) => once(`lit${color}${power}`, () => { const m = toon({ color, emissive: color }); m.userData.glow = power; return m; });
 const legs = (k, w, d, h, r, color) => { for (const x of [-1, 1]) for (const z of [-1, 1]) k.put(box(r, h, r), color, x * (w / 2 - r / 2), h / 2, z * (d / 2 - r / 2)); };
-const text = (g, s, x, y, size, color, weight = 700) => { g.fillStyle = color; g.font = `${weight} ${size}px 'IBM Plex Sans KR', 'Noto Sans CJK KR', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
+export const text = (g, s, x, y, size, color, weight = 700) => { g.fillStyle = color; g.font = `${weight} ${size}px 'IBM Plex Sans KR', 'Noto Sans CJK KR', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
 const SNOWY = ['#eef4f7', '#dde8ee', '#f8fbfc', '#cfdde4'];
 /** 잎 뭉치. 큰 공 몇 개로는 솜사탕처럼 보여서 작은 뭉치를 겉에 흩는다 */
-const bush = (k, x, y, z, r, n, colors = LEAF) => { if (k.weather === 'snow') colors = SNOWY; k.put(ball(r * 0.86), colors[2], x, y + r * 0.22, z, { s: [1, 0.8, 1], deep: 0.4 }); for (let i = 0; i < n * 3; i++) { const v = 1 - (i + 0.5) / (n * 3) * 1.45, a = i * 2.4, q = Math.sqrt(1 - Math.min(1, v * v)); k.put(ball(r * rnd(0.2, 0.34)), colors[i % colors.length], x + Math.cos(a) * q * r * 0.86, y + r * 0.22 + v * r * 0.72, z + Math.sin(a) * q * r * 0.86, { s: [1.15, 0.8, 1.15], deep: 0.3, line: i % 2 === 0 }); } };
+export const bush = (k, x, y, z, r, n, colors = LEAF) => { if (k.weather === 'snow') colors = SNOWY; k.put(ball(r * 0.86), colors[2], x, y + r * 0.22, z, { s: [1, 0.8, 1], deep: 0.4 }); for (let i = 0; i < n * 3; i++) { const v = 1 - (i + 0.5) / (n * 3) * 1.45, a = i * 2.4, q = Math.sqrt(1 - Math.min(1, v * v)); k.put(ball(r * rnd(0.2, 0.34)), colors[i % colors.length], x + Math.cos(a) * q * r * 0.86, y + r * 0.22 + v * r * 0.72, z + Math.sin(a) * q * r * 0.86, { s: [1.15, 0.8, 1.15], deep: 0.3, line: i % 2 === 0 }); } };
 const books = (k, x, y, z, w, high = 0.29) => { const inks = ['#b8564a', '#3f6675', '#d9a94e', '#6f8d6a', '#e6d9bd', '#7a5876', '#4c5a7c', '#cf7d56', '#93b0ad'], stop = x + w; while (x < stop - 0.05) { const t = rnd(0.022, 0.05), h = rnd(high * 0.7, high); k.put(box(t, h, 0.2, 0.004), inks[Math.floor(rnd(0, inks.length))], x + t / 2, y + h / 2, z); if (rnd() < 0.5) k.put(box(t * 0.7, 0.016, 0.002), '#f6ecd4', x + t / 2, y + h * 0.78, z + 0.102, { line: false }); x += t + 0.002; } };
 const bowl = (k, x, y, z, r, c = '#f3efe4') => k.put(lathe([[0, 0], [r * 0.55, 0], [r * 0.62, 0.008], [r, r * 0.75], [r * 0.96, r * 0.78], [r * 0.9, r * 0.6], [0, r * 0.55]]), c, x, y, z);
 const heap = (k, x, y, z, n, size, spread, colors) => { for (let i = 0; i < n; i++) { const a = i * 2.4, d = spread * Math.sqrt(i / n); k.put(ball(size), colors[i % colors.length], x + Math.cos(a) * d, y + (1 - i / n) * size * 0.9, z + Math.sin(a) * d, { s: [rnd(0.9, 1.4), rnd(0.5, 0.8), rnd(0.8, 1.2)], ry: a, line: i % 3 === 0 }); } };
@@ -29,7 +29,7 @@ const child = (kind) => once(`draw${kind}`, () => pic(paint(300, 220, (g) => {
 })));
 /** 옆모습을 오려 두께를 준 덩어리. 차처럼 상자로는 안 되는 것에 쓴다 */
 const cutout = (pts, deep, bevel = 0.05) => { const s = new T.Shape(); pts.forEach((p, i) => (i ? s.lineTo(...p) : s.moveTo(...p))); const g = new T.ExtrudeGeometry(s, { depth: deep - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, steps: 1 }); g.translate(0, 0, -deep / 2 + bevel); return g; };
-function car(k, color, taxi) {
+export function car(k, color, taxi) {
   k.put(cutout([[-2.05, 0.3], [2.05, 0.3], [2.1, 0.62], [1.95, 0.8], [1.05, 0.9], [0.62, 1.38], [-0.85, 1.4], [-1.5, 0.95], [-2.05, 0.88], [-2.12, 0.55]], 1.66, 0.07), color, 0, 0, 0, { deep: 0.25 });
   for (const z of [-0.838, 0.838]) { for (const p of [[[-1.28, 0.95], [-0.78, 1.32], [-0.22, 1.33], [-0.22, 0.95]], [[-0.14, 0.95], [-0.14, 1.33], [0.55, 1.31], [0.88, 0.95]]]) k.put(cutout(p, 0.012, 0.004), '#53707f', 0, 0, z, { line: false }); k.put(box(0.16, 0.025, 0.02), '#e4e8e8', -0.02, 0.84, z); k.put(box(0.16, 0.025, 0.02), '#e4e8e8', -1.1, 0.84, z); }
   k.put(box(0.02, 0.44, 1.3), '#53707f', 0.88, 1.13, 0, { rz: 0.72, line: false }); k.put(box(0.02, 0.46, 1.3), '#53707f', -1.22, 1.17, 0, { rz: -0.96, line: false });
@@ -37,7 +37,7 @@ function car(k, color, taxi) {
   for (const z of [-0.6, 0.6]) { k.put(box(0.06, 0.13, 0.3), lit('#fff3cf', 1.2), 2.09, 0.68, z); k.put(box(0.05, 0.13, 0.28), lit('#c8382c', 0.7), -2.1, 0.75, z); }
   k.put(box(0.03, 0.1, 0.4), '#f4f4ee', 2.13, 0.45, 0); if (taxi) k.put(box(0.16, 0.13, 0.4), lit('#ffe6a0', 1.4), -0.1, 1.47, 0); contact(k, 0, 0.006, 0, 4.3, 1.9);
 }
-const sign = (words, bg, ink, w = 512, h = 128) => glow(paint(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = ink; g.lineWidth = 5; g.strokeRect(9, 9, w - 18, h - 18); text(g, words, w / 2, h / 2 + 4, Math.min(h * 0.56, w / (words.length * 1.05)), ink); }), 0.8);
+export const sign = (words, bg, ink, w = 512, h = 128) => glow(paint(w, h, (g) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = ink; g.lineWidth = 5; g.strokeRect(9, 9, w - 18, h - 18); text(g, words, w / 2, h / 2 + 4, Math.min(h * 0.56, w / (words.length * 1.05)), ink); }), 0.8);
 /** 가게 앞면 하나. 유리 너머 안쪽은 그림이다 */
 function shop(k, { name = '꽃집', bg = '#3f6675', ink = '#fff', w = 3.4, up = 2, wall = '#d8c3a5', goods = 'plant' } = {}) {
   const h = 3 + up * 2.6; k.put(box(w, h, 0.3, 0.02), wall, 0, h / 2, -0.15, { deep: 0.3 });

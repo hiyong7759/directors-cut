@@ -6,6 +6,7 @@ import { FAR, NEAR } from './kit.js';
 import { Body, ROSTER, crowdFor } from './bodies.js';
 import { TONE, HEAR } from './acting.js';
 import * as shots from './shots.js';
+import './more.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), KEYS = ['A', 'B', 'C', 'D'];
 /** 대사를 말하는 데 걸리는 시간과, 입을 언제 어떻게 여는지. 목소리가 없을 때 쓴다 */

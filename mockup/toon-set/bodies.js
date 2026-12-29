@@ -3,6 +3,7 @@ import * as T from 'three';
 import { CAST, load } from 'toon-actor/cast.js';
 import { Kit } from './kit.js';
 import { PROPS } from './props.js';
+import { extraCrowd } from './more.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion(), ease = (x) => T.MathUtils.smootherstep(x, 0, 1);
 // 배우가 가진 자세에 없는 손 자리. 오른손 기준이고 왼손은 저절로 뒤집힌다
@@ -12,7 +13,7 @@ const HAND = {
 };
 export const ROSTER = CAST.map((c) => ({ ...c, sex: c.sex === 'f' ? '여' : '남' }));
 /** 장소마다 뒤에 서 있을 법한 사람 */
-const CROWD = { classroom: ['schoolgirl', 'schoolboy'], library: ['schoolgirl', 'guest', 'passerby'], office: ['office', 'clerk', 'boss'], police: ['police', 'detective', 'heavy'], hospital: ['nurse', 'doctor'], cafe: ['barista', 'passerby', 'guest', 'clerk'], store: ['guest', 'courier', 'schoolgirl'], tent: ['auntie', 'office', 'boss'], bar: ['guest', 'heavy', 'passerby'], restaurant: ['auntie', 'boss', 'mother'], funeral: ['mother', 'boss', 'office'], park: ['grandpa', 'child', 'passerby'], alley: ['courier', 'grandma'], street: ['passerby', 'office', 'courier', 'mother'], busstop: ['schoolboy', 'passerby', 'clerk'], station: ['courier', 'passerby', 'office'], beach: ['guest', 'passerby'] }, ROLE = { 주인: ['auntie'], 점원: ['barista'], 간호사: ['nurse'] };
+const CROWD = { classroom: ['schoolgirl', 'schoolboy'], library: ['schoolgirl', 'guest', 'passerby'], office: ['office', 'clerk', 'boss'], police: ['police', 'detective', 'heavy'], hospital: ['nurse', 'doctor'], cafe: ['barista', 'passerby', 'guest', 'clerk'], store: ['guest', 'courier', 'schoolgirl'], tent: ['auntie', 'office', 'boss'], bar: ['guest', 'heavy', 'passerby'], restaurant: ['auntie', 'boss', 'mother'], funeral: ['mother', 'boss', 'office'], park: ['grandpa', 'child', 'passerby'], alley: ['courier', 'grandma'], street: ['passerby', 'office', 'courier', 'mother'], busstop: ['schoolboy', 'passerby', 'clerk'], station: ['courier', 'passerby', 'office'], beach: ['guest', 'passerby'], ...extraCrowd }, ROLE = { 주인: ['auntie'], 점원: ['barista'], 간호사: ['nurse'] };
 export function crowdFor(place, marks, taken) { const used = new Set(taken), base = [...(CROWD[place] || []), 'passerby', 'guest', 'courier', 'mother', 'grandpa', 'clerk', 'office']; return marks.map((mark) => { const id = [...(ROLE[mark[4]?.role] || []), ...base].find((x) => !used.has(x)); if (id) used.add(id); return id && { id, mark }; }).filter(Boolean); }
 
 export class Body {
