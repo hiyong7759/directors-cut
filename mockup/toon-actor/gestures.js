@@ -12,7 +12,7 @@ const G = {
   모으기: { from: 'chest', a: [-0.08, -0.06, 0.22], b: [-0.022, -0.01, 0.235], fat: [-0.022, 0.0, 0.26], finger: [0.3, 0.85, 0.55], palm: [1, -0.1, -0.2], pole: [-1, -0.8, 0], curl: [0.55, 0.6], both: 1, touch: true },
   목: { from: 'head', a: [-0.17, -0.09, 0.08], b: [-0.125, -0.035, 0.03], fat: [-0.115, -0.1, 0.105], finger: [0.3, 0.12, -1], fatFinger: [0.62, 0.72, -0.25], palm: [1, 0.1, 0.25], pole: [-0.75, -1, -0.15], curl: [0.35, 0.35], touch: true, rub: 0.012 },
   입: { from: 'head', a: [-0.13, -0.13, 0.17], b: [-0.08, -0.06, 0.128], fat: [-0.095, -0.075, 0.13], finger: [0.88, 0.48, -0.12], palm: [0.15, 0, -1], pole: [-0.55, -1, 0.25], curl: [0.15, 0.2], touch: true },
-  이마: { from: 'head', a: [-0.13, -0.02, 0.17], b: [-0.085, 0.055, 0.125], finger: [0.8, 0.55, -0.15], palm: [0.15, -0.1, -1], pole: [-0.8, -1, 0.2], curl: [0.25, 0.3], touch: true, rub: 0.006, body: [{ k: 'pitch', by: 8 }] },
+  이마: { from: 'head', a: [-0.16, -0.05, 0.14], b: [-0.125, 0.02, 0.075], finger: [0.3, 1, 0.05], palm: [0.85, -0.1, -0.5], pole: [-0.8, -1, 0.2], curl: [0.25, 0.3], touch: true, rub: 0.006, body: [{ k: 'pitch', by: 8 }] },
   눈물닦기: { from: 'head', a: [-0.07, -0.02, 0.13], b: [-0.105, -0.035, 0.105], finger: [0.75, 0.65, 0], palm: [0.1, -0.2, -1], pole: [-0.7, -1, 0.2], curl: [0.55, 0.8], touch: true, rub: 0.015 },
   내젓기: { from: 'chest', a: [-0.17, -0.02, 0.26], b: [-0.13, 0.03, 0.31], finger: [0.1, 1, 0.35], palm: [0, -0.3, 1], pole: [-0.8, -1, -0.1], open: true, curl: [0.1, 0.2], wave: 0.06 },
 };
@@ -26,7 +26,7 @@ export class Hands {
   /** busy는 물건을 들고 있어서 쓸 수 없는 손 */
   start({ name, stroke = 0.42, secs = 1.2, size = 1, side = 'right' }, busy, mood) {
     const g = G[name], now = this.actor.t, free = (s) => busy !== s && busy !== 'both'; if (!g) { if (name === '주먹') for (const s of ['right', 'left']) this.arm[s].fist = now + secs; return; }
-    if (!free(side)) side = side === 'right' ? 'left' : 'right'; if (!free(side)) return; const both = g.both && free('left') && free('right') && (g.both === 1 || mood < g.both), B = this.actor.look.bulky, reach = g.touch ? 0.92 : 0.8 + 0.2 * Math.min(1.3, size);
+    if (!free(side)) side = side === 'right' ? 'left' : 'right'; if (!free(side)) return; const both = g.both && free('left') && free('right') && (g.both === 1 || mood < g.both), B = this.actor.look.bulky || (name === '목' && this.actor.body.desk), /* 탁자 앞에서는 팔꿈치가 카메라 쪽으로 솟지 않게 목 앞쪽을 만진다 */ reach = g.touch ? 0.92 : 0.8 + 0.2 * Math.min(1.3, size);
     for (const s of both ? ['right', 'left'] : [side]) { const late = both && s !== side ? 0.05 : 0, a = V(g.a), b = V(B && g.fat ? g.fat : g.b); if (!g.touch) b.lerpVectors(a, b, reach); Object.assign(this.arm[s], { g, a, b, name, from: now + late, stroke: g.touch ? Math.max(0.55, stroke) : stroke, till: now + late + stroke + secs, size, place: { from: this.actor.bone(g.from), at: a.clone(), finger: V(B && g.fatFinger ? g.fatFinger : g.finger), palm: V(g.palm), pole: V(g.pole), open: g.open } }); }
     for (const m of g.body || []) this.actor.beat({ ...m, by: m.by * Math.min(1.2, size), secs: secs + stroke });
   }
