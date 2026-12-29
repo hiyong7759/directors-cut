@@ -33,7 +33,7 @@ const BASE = { f: 'woman', m: 'man' }, here = (f) => new URL(`actors/${f}.glb`, 
 /** 배우 한 명을 부른다. light면 멀리 서는 엑스트라용으로 가볍게 만든다 */
 export async function load(id, onBytes, { light = false } = {}) {
   const who = CAST.find((c) => c.id === id); if (!who) throw new Error(`명단에 없는 배우입니다: ${id}`); const { look } = who, face = { ...LOOKS[BASE[look.base]], ...look.touch };
-  if (look.wear && look.base === 'm') face.bulky = look.wear.jacket || look.wear.knit ? 1 : 0; if (look.hair) face.back = null;
+  if (look.wear && look.base === 'm') face.bulky = look.wear.jacket || look.wear.knit ? 1 : 0, face.coat = 0.15; if (look.hair) face.back = null;
   const actor = await Actor.load(here(BASE[look.base]), onBytes, face, look.wear && ((vrm) => dress(vrm, look, look.base)));
   trinkets(actor, look); if (look.head) actor.vrm.humanoid.getRawBoneNode('head').scale.setScalar(look.head); actor.root.scale.setScalar(look.tall || 1); actor.who = who; actor.tempo = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 97; if (light) actor.lighten(); return actor;
 }
