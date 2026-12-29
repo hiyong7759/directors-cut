@@ -76,7 +76,7 @@ export class Player {
   constructor(actor, scene, voice, onSound) {
     Object.assign(this, { actor, scene, voice, onSound, t: 0, next: 0 }); const heard = LEAD + voice.heard, line = heard + scene.wait, after = line + voice.secs, base = { hear: LEAD, heard, line, after }; this.base = base; this.secs = after + scene.rest;
     this.cues = scene.cues.map(([on, off, c]) => ({ ...c, at: Math.max(0, base[on] + off) })).sort((a, b) => a.at - b.at); this.sounds = [['heard', LEAD], ['line', line]];
-    actor.reset(); actor.cue(this.cues[0]); actor.quick = 100; for (let i = 0; i < 60; i++) actor.step(1 / 60); actor.t = 0; actor.nextBlink = 2.5; actor.blinkAt = -9; actor.gulpAt = -9; actor.nextDart = 0.5;
+    actor.reset(); actor.cue(this.cues[0]); actor.quick = 100; for (let i = 0; i < 60; i++) actor.step(1 / 60); actor.t = 0; actor.nextBlink = 2.5 + (actor.tempo % 23) / 9; actor.blinkAt = -9; actor.gulpAt = -9; actor.nextDart = 0.5;
   }
   step(dt) {
     this.t += dt; while (this.cues[this.next] && this.t >= this.cues[this.next].at) this.actor.cue(this.cues[this.next++]);

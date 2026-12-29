@@ -306,7 +306,7 @@ export class Actor {
     this.voice = voice; this.spoke = this.t; this.words = [];
     for (const w of voice.words) { const list = mouths(w.text).filter((x) => x.v), one = (w.to - w.from) / list.length; list.forEach((x, i) => this.words.push({ ...x, from: this.t + w.from + i * one, to: this.t + w.from + (i + 1) * one })); }
   }
-  reset() { this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.speed = {}; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = null; this.hands = {}; this.pose('stand'); Object.assign(this.body, { sit: 0, walk: 0, stride: 0, left: 0, right: 0 }); this.t = 0; this.seed = 7; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.fall = 0; }
+  reset() { this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.speed = {}; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = null; this.hands = {}; this.pose('stand'); Object.assign(this.body, { sit: 0, walk: 0, stride: 0, left: 0, right: 0 }); this.t = 0; this.seed = 7 + this.tempo; this.nextBlink = 1.4 + (this.tempo % 23) / 9; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8 + (this.tempo % 7) / 8; this.fall = 0; } // 여럿이 서 있을 때 똑같이 깜빡이고 숨 쉬지 않게 배우마다 때를 어긋나게 한다
 
   step(dt) {
     const t = (this.t += dt), n = this.now, g = this.goal, go = (from, to, speed) => from + (to - from) * (1 - Math.exp(-dt * speed * (this.quick || 1)));
@@ -326,7 +326,7 @@ export class Actor {
     // 가까이 선 상대를 볼 때는 두 눈을 번갈아 보고 가끔 입을 본다
     if (t > this.nextDart) { this.dart = [(this.dart[0] > 0 ? -1 : 1) * (0.6 + this.random()) * 1.3 * n.dart, (this.random() < 0.22 ? 3 : (this.random() - 0.5) * 1.2) * n.dart]; this.nextDart = t + 0.5 + this.random() * 1.6; }
     this.sx = go(this.sx || 0, this.dart[0], 26); this.sy = go(this.sy || 0, this.dart[1], 26);
-    const wave = (a, b2) => Math.sin(t * a) * 0.6 + Math.sin(t * b2 + 1.7) * 0.4, shiver = n.shake * (Math.sin(t * 47) * 0.5 + Math.sin(t * 31 + 1) * 0.5), breath = Math.sin(t * 1.7 * n.breath), D = Math.PI / 180;
+    const me = t + this.tempo, wave = (a, b2) => Math.sin(me * a) * 0.6 + Math.sin(me * b2 + 1.7) * 0.4, shiver = n.shake * (Math.sin(t * 47) * 0.5 + Math.sin(t * 31 + 1) * 0.5), breath = Math.sin(t * 1.7 * n.breath + this.tempo), D = Math.PI / 180;
 
     const deep = 0.012 * (0.6 + 0.4 * n.breath), g1 = (t - this.gulpAt) / 0.55, gulp = g1 > 0 && g1 < 1 ? Math.sin(Math.PI * g1) : 0; // 울음이나 화를 삼킬 때 목이 한 번 움직인다
     this.bone('spine').rotation.set((n.lean * 0.5) * D, 0, wave(0.5, 0.83) * 0.006); this.bone('chest').rotation.set((n.lean * 0.4) * D - breath * deep - this.gasp * 0.035, n.yaw * 0.12 * D, 0);
