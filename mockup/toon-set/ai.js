@@ -36,9 +36,10 @@ ${scenes > 1 ? '- 장면마다 "장소:" 줄로 새로 시작한다. 장소나 �
 }
 
 const COLORS = '#rrggbb', keys = (o, f) => Object.entries(o).map(([k, v]) => `${k}(${f(v)})`).join(', ');
-export async function prepare(script, beats, signal) {
+/** 세트를 정한다. 장소, 시간, 날씨, 물건, 인물 */
+export async function stage(script, signal) {
   const inside = Object.entries(PROPS).filter(([, p]) => !p.out && !p.on && p.words.length), outside = Object.entries(PROPS).filter(([, p]) => p.out || p.floor), small = Object.entries(PROPS).filter(([, p]) => p.on), names = (l) => l.map(([k, p]) => `${k}(${p.name})`).join(', ');
-  const plan = readJson(await ask('장면 준비', `너는 영화 조감독이다. 대본을 읽고 촬영 준비를 한다. 감독이 원하는 분위기가 화면에 보이게 고른다.
+  const plan = readJson(await ask('장면 준비', `너는 영화 조감독이다. 대본을 읽고 세트를 준비한다. 감독이 원하는 분위기가 화면에 보이게 고른다.
 
 ## 고를 수 있는 것
 - 준비된 장소 place: ${keys(PLACES, (p) => p.name)}
@@ -46,32 +47,56 @@ export async function prepare(script, beats, signal) {
 - 가구와 큰 물건: ${names(inside)}
 - 바깥 물건: ${names(outside)}
 - 작은 물건: ${names(small)}
-- 말투 tone: ${keys(TONE, (t) => t.name)}
-- 화면 shot: ${keys(SHOTS, (s) => `${s.name}, ${s.why}`)}
-- 카메라 움직임 move: ${keys(MOVES, (m) => m)}
-- 동작 acts.kind: enter 들어온다, exit 나간다, sitdown 앉는다, standup 일어선다, turn 돌아선다, ring 전화가 울린다, phone 전화를 한다, give 건넨다, hold 물건을 든다, drop 내려놓는다, down 고개를 숙인다, pause 잠시 말이 없다
 
 ## 규칙
 - place에 대본과 맞는 곳이 있으면 그것을 고르고 custom은 null로 둔다. 맞는 곳이 없을 때만 place를 null로 두고 custom을 만든다
 - custom: {"name": "장소 이름", "inside": true/false, "size": "small|medium|large", "wall": "${COLORS}", "floor": "wood|tile|carpet|concrete|metal", "view": "창밖 city|high 높은 곳|street|sky|space|forest|runway|none 창 없음", "light": "lamp 매단 등|panel 형광등", "ground": "paving|asphalt|grass|sand|platform", "backdrop": "city|trees|sea|river|low 낮은 동네|peaks 높은 산", "seats": "table 마주 앉음|side 나란히 앉음|stand 서 있음", "back": [뒷벽 물건 3~4개], "left": [왼쪽 2개], "right": [오른쪽 2개], "around": [바깥일 때 둘레 물건 5~8개], "table": [탁자 위 작은 물건 2~4개]}. 물건은 위 목록의 영어 이름만 쓴다
 - set은 place를 고른 때에 벽이나 바닥이 대본과 달라야 할 때만 적고 아니면 null로 둔다: {"wall": "${COLORS}", "floor": "..."}
 - props에는 대본에 나오는 물건만 넣는다
-- beats는 아래 대사 번호 순서대로 빠짐없이 적는다. acts는 그 대사 바로 앞이나 하면서 일어나는 동작이고, 대본 지문에 있는 것만 적는다. prop은 손에 드는 물건일 때만
-- shot은 이야기의 흐름을 따른다. 처음에는 둘의 자리가 보이게, 속마음이 드러날수록 가까이. 같은 화면이 세 번 이어지지 않게 한다
 - mood.bright는 0.7(어둡게)~1.2(밝게), mood.warm은 -1(차갑게)~1(따뜻하게)
 - people에는 인물마다 성별(여/남)과 나이를 짐작해 적는다
 
 ## 답 (다른 말 없이 JSON 하나만)
-{"title": "", "place": "", "custom": null, "set": null, "time": "", "weather": "", "season": "auto", "lamps": true, "props": [], "mood": {"bright": 1, "warm": 0}, "people": {"이름": {"sex": "여", "age": 30}}, "beats": [{"tone": "", "shot": "", "move": "", "acts": [{"kind": "", "who": "이름", "prop": null}]}]}
+{"title": "", "place": "", "custom": null, "set": null, "time": "", "weather": "", "season": "auto", "lamps": true, "props": [], "mood": {"bright": 1, "warm": 0}, "people": {"이름": {"sex": "여", "age": 30}}}
 
 ## 대본
-${script}
-
-## 대사 번호
-${beats.map((b, i) => `${i + 1}. ${b.who}: ${b.line}`).join('\n')}`, signal));
+${script}`, signal));
   const n = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d), who = plan.people && typeof plan.people === 'object' ? plan.people : {};
   if (plan.custom && typeof plan.custom === 'object' && !PLACES[plan.place]) { for (const k of ['back', 'left', 'right', 'around', 'table']) plan.custom[k] = Array.isArray(plan.custom[k]) ? plan.custom[k].filter((x) => typeof x === 'string') : []; plan.custom.name = String(plan.custom.name || '새 장소').slice(0, 20); } else plan.custom = null;
-  return { title: typeof plan.title === 'string' ? plan.title.slice(0, 30) : '', place: plan.place, custom: plan.custom, season: SEASONS[plan.season] ? plan.season : null, set: plan.set && !plan.custom ? { ...(/^#[0-9a-f]{6}$/i.test(plan.set.wall) && { wall: plan.set.wall }), ...(typeof plan.set.floor === 'string' && { floor: plan.set.floor }) } : {}, time: plan.time, weather: plan.weather, lamps: plan.lamps !== false, props: plan.props, mood: { bright: n(plan.mood?.bright, 0.6, 1.3, 1), warm: n(plan.mood?.warm, -1, 1, 0) }, sexes: Object.fromEntries(Object.entries(who).map(([k, v]) => [k, v?.sex])), ages: Object.fromEntries(Object.entries(who).map(([k, v]) => [k, v?.age])), beats: (Array.isArray(plan.beats) ? plan.beats : []).map((b) => ({ ...b, tone: TONE[b?.tone] ? b.tone : null, shot: SHOTS[b?.shot] ? b.shot : null, move: MOVES[b?.move] ? b.move : null })) };
+  return { title: typeof plan.title === 'string' ? plan.title.slice(0, 30) : '', place: plan.place, custom: plan.custom, season: SEASONS[plan.season] ? plan.season : null, set: plan.set && !plan.custom ? { ...(/^#[0-9a-f]{6}$/i.test(plan.set.wall) && { wall: plan.set.wall }), ...(typeof plan.set.floor === 'string' && { floor: plan.set.floor }) } : {}, time: plan.time, weather: plan.weather, lamps: plan.lamps !== false, props: plan.props, mood: { bright: n(plan.mood?.bright, 0.6, 1.3, 1), warm: n(plan.mood?.warm, -1, 1, 0) }, sexes: Object.fromEntries(Object.entries(who).map(([k, v]) => [k, v?.sex])), ages: Object.fromEntries(Object.entries(who).map(([k, v]) => [k, v?.age])) };
+}
+/** 고른 대사만 화면과 동작을 정한다. 대본 전체는 앞뒤를 알려고 함께 보낸다 */
+export async function shotsFor(plan, list, signal) {
+  const hand = Object.entries(PROPS).filter(([, p]) => p.hand).map(([k, p]) => `${k}(${p.name})`).join(', '), r = readJson(await ask('장면 준비', `너는 영화 조감독이다. 대본에서 아래 번호의 대사만 어떻게 찍을지 정한다.
+
+- 말투 tone: ${keys(TONE, (t) => t.name)}
+- 화면 shot: ${keys(SHOTS, (s) => `${s.name}, ${s.why}`)}
+- 카메라 움직임 move: ${keys(MOVES, (m) => m)}
+- 동작 acts.kind: enter 들어온다, exit 나간다, sitdown 앉는다, standup 일어선다, turn 돌아선다, ring 전화가 울린다, phone 전화를 한다, give 건넨다, hold 물건을 든다, drop 내려놓는다, down 고개를 숙인다, pause 잠시 말이 없다
+- 손에 드는 물건 prop: ${hand}
+
+규칙
+- acts는 그 대사 바로 앞이나 하면서 일어나는 동작이고, 대본 지문에 있는 것만 적는다. 없으면 []. prop은 손에 드는 물건일 때만 적는다
+- shot은 이야기의 흐름을 따른다. 처음에는 둘의 자리가 보이게, 속마음이 드러날수록 가까이. 같은 화면이 세 번 이어지지 않게 한다. 아무 일 없는 대사에서는 카메라를 가만히 둔다
+
+답은 다른 말 없이 JSON 하나만. 번호를 열쇠로 쓴다
+{"${list[0] + 1}": {"tone": "", "shot": "", "move": "", "acts": [{"kind": "", "who": "이름", "prop": null}]}}
+
+## 대본 (대사에 번호를 붙였다)
+${plan.beats.map((b, i) => `${b.before ? `(${b.before})\n` : ''}${i + 1}. ${b.who}: ${b.note ? `(${b.note}) ` : ''}${b.line}`).join('\n')}
+
+## 정할 대사 번호
+${list.map((i) => i + 1).join(', ')}`, signal));
+  return list.map((i) => { const a = r[i + 1] || r[String(i + 1)]; return a && typeof a === 'object' ? { ...a, tone: TONE[a.tone] ? a.tone : null, shot: SHOTS[a.shot] ? a.shot : null, move: MOVES[a.move] ? a.move : null } : null; });
+}
+/** 대사 한 줄만 고쳐 쓴다 */
+export async function rewrite(plan, i, wish, signal) {
+  const b = plan.beats[i], t = await ask('대본', `너는 한국 영화의 시나리오 작가다. 아래 장면에서 ${i + 1}번 대사 한 줄만 고쳐 쓴다. 앞뒤 대사는 그대로 두므로 이어져야 한다.
+- 한국 사람이 실제로 하는 짧은 말로, 25자를 넘기지 않는다. 속마음을 그대로 설명하지 않는다
+- 감독의 주문: ${wish || '지금 대사와 뜻은 같고 더 살아 있는 말로'}
+답은 고친 대사만 한 줄로 적는다. 이름, 번호, 따옴표는 쓰지 않는다. 말투가 꼭 필요하면 맨 앞에 괄호로 짧게 적는다.
+
+${plan.beats.map((x, n) => `${x.before ? `(${x.before})\n` : ''}${n + 1}. ${x.who}: ${x.note ? `(${x.note}) ` : ''}${x.line}`).join('\n')}`, signal); const line = t.trim().split('\n')[0].replace(/^\d+[.)]\s*/, '').replace(new RegExp(`^${b.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:：]\\s*`), '').replace(/^["“'‘]|["”'’]$/g, '').trim(); if (!line) throw { code: 'invalid_json' }; return line;
 }
 
 const FACE = ['browUp', 'browSad', 'browAngry', 'browSoft', 'browUpL', 'browUpR', 'browAngryL', 'browAngryR', 'eyeOpen', 'eyeWide', 'eyeSad', 'eyeAngry', 'eyeFun', 'eyeSmile', 'eyeShut', 'dull', 'mouthSmile', 'smileL', 'smileR', 'mouthLaugh', 'mouthSad', 'sadL', 'sadR', 'mouthAngry', 'mouthGasp', 'lipPress', 'lipDown', 'lipSmall'];

@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { Film } from './film.js';
 import { Lens } from './lens.js';
-import { makePlan, readScript, splitScenes } from './script.js';
+import { makePlan, readScript, splitScenes, direct } from './script.js';
 import { SCRIPTS } from './scripts.js';
 import { PLACES } from './place.js';
 import { TONE } from './acting.js';
@@ -13,7 +13,8 @@ import { START, left } from './budget.js';
 import { ROSTER } from './bodies.js';
 import { Sound } from './sound.js';
 import * as ai from './ai.js';
-import { canSpeak, prepareVoices } from './voices.js';
+import { canSpeak, warmUp, speakLine } from './voices.js';
+import { Crew, revise } from './blocks.js';
 
 const $ = (id) => document.getElementById(id), el = (tag, props = {}, ...kids) => { const { data, ...rest } = props, n = Object.assign(document.createElement(tag), rest); for (const [k, v] of Object.entries(data || {})) n.setAttribute(k, v); n.append(...kids.filter((k) => k !== null)); return n; };
 const TIMES = { dawn: '새벽', day: '낮', evening: '저녁', night: '밤' }, SKY = { clear: '맑음', cloudy: '흐림', rain: '비', snow: '눈', fog: '안개' };
@@ -27,35 +28,61 @@ function casting(plan) { const used = new Set(Object.entries(S.cast).filter(([k]
 // 제복은 그 일을 하는 사람으로 나올 때만 입힌다
 const UNIFORM = { police: 1, nurse: 1, doctor: 1, barista: 1, courier: 1, schoolgirl: 1, schoolboy: 1 }, AGE = [[75, /할머니|할아버지|노인/], [52, /엄마|아빠|어머니|아버지|사장|회장|부장|교수|아줌마|아저씨/], [40, /팀장|선생|의사|형사|과장/], [17, /학생|동생|손자|손녀/], [8, /아이|꼬마|아들|딸/]], GUESS = [['여', /(은|희|아|서|연|영|경|숙|미|윤|나|정|주|진|린|하|엄마|누나|언니|할머니|아내|여자|이모|손녀|소녀)$/], ['남', /(호|현|훈|수|준|우|석|철|식|민|성|혁|오|재|빈|찬|규|환|태|손자|소년|아빠|형|오빠|할아버지|남편|남자|삼촌)$/]];
 async function shoot(plan, { from = 0, keep = false, chain = false } = {}) {
-  if (chain) S.playing = false; else pause(); S.busy = true; S.plan = plan; if (!keep) S.cast = {}; S.cast = casting(plan); wait('세트를 짓는 중'); $('title').textContent = S.name || placeName(plan); reel();
-  try { await film.load(plan, S.cast, wait); if (S.voice) { await voicing(plan); film.compile(); film.seek(0); } wait(''); S.busy = false; if (from) film.seek(Math.min(from, film.length - 1)); lane(); panel(); draw(true); return true; } catch (e) { S.busy = false; console.error(e); wait('배우를 부르지 못했습니다. 새로고침해 주세요.'); }
+  if (chain) S.playing = false; else pause(); S.busy = true; S.plan = plan; if (!keep) S.cast = {}; S.cast = plan.cast = casting(plan); if (!chain) wait('세트를 짓는 중'); $('title').textContent = S.name || placeName(plan); reel();
+  try { await film.load(plan, S.cast, chain ? () => {} : wait); wait(''); S.busy = false; if (from) film.seek(Math.min(from, film.length - 1)); crew.kick(); lane(); panel(); draw(true); return true; } catch (e) { S.busy = false; console.error(e); wait('배우를 부르지 못했습니다. 새로고침해 주세요.'); }
 }
-/** 이 장면의 목소리를 모두 준비한다. 찍는 도중에는 기다릴 수 없어서 미리 한다 */
-async function voicing(plan) { sound ||= new Sound(); const failed = await prepareVoices(plan, S.cast, sound.ctx, (text, n, all) => wait(text || `배우가 대사를 녹음하는 중 ${n}/${all}`)); if (failed) say(`대사 ${failed}줄은 목소리를 만들지 못해 자막으로만 나옵니다.`, true); }
-async function speakUp() { S.voice = !S.voice; $('voice').setAttribute('aria-pressed', S.voice); if (!S.voice) { for (const p of S.scenes) for (const b of p.beats) { b.muted = b.voice; b.voice = null; } return redo(); } pause(); for (const p of S.scenes) for (const b of p.beats) if (b.muted) b.voice = b.muted; await rebuild(); play(0); }
+
+// ── 준비하는 사람들 ──
+// 대사마다 화면, 연기, 목소리를 만들어 두고, 앞 대사를 보여 주는 동안 뒤 대사를 만든다
+const crew = new Crew({
+  asks: () => S.canAsk && S.asked, talks: () => S.voice === 'on', actor: (b) => S.cast[b.who], here: () => [S.n, film.times?.length && S.plan === S.scenes[S.n] ? Math.max(0, film.times.findIndex((x) => x.end > film.t)) : 0],
+  direct: async (p, list, signal) => { const beats = list.map((i) => p.beats[i]); return (await ai.shotsFor(p, list, signal)).map((a, n) => a && direct(beats[n], a, p.people)); },
+  act: async (p, i, signal) => { const r = await ai.act(p, i, signal); return { cue: { say: r.say, after: r.after }, think: r.think }; },
+  voice: (p, i, signal) => { sound ||= new Sound(); return speakLine(p.beats[i], S.cast[p.beats[i].who], sound.ctx, signal); },
+  failed: (e, kind) => say(`${ai.whyFailed(e, kind === 'act' ? '배우' : '조감독')} 나머지는 대본의 낱말만 보고 찍습니다.`, true),
+  ready(p, old, got) { const b = p.beats.find((x) => x.id === old.id); if (!b) return; if (b.plain) delete got.tone; // 이미 시작한 대사는 지금 보여 주는 대로 두고, 다음에 볼 때 바꾼다
+    const i = p.beats.indexOf(b); if (p === S.plan && S.playing && film.times[i] && film.t >= (i ? film.times[i].start : 0.4) + 0.02 && film.held !== i) return void (b.next = { ...b.next, ...got }); Object.assign(b, got); if (p === S.plan && film.stage && !S.busy) { film.grow(); lane(); if (!S.playing) draw(false); } },
+  state() { if (S.plan) for (const [n, x] of [...$('lines').children].entries()) x.classList.toggle('todo', !!S.plan.beats[n] && crew.blocked(S.plan, n)); const left = S.scenes.reduce((n, p) => n + p.beats.filter((_, i) => crew.blocked(p, i)).length, 0); $('work').textContent = left ? `준비 중인 대사 ${left}` : ''; },
+});
+film.blocked = (i) => !!S.plan && crew.blocked(S.plan, i);
+/** 다시 볼 때는 미뤄 둔 것을 모두 넣는다 */
+function settle(p) { let any = false; for (const b of p.beats) { b.skip = false; if (b.next) { Object.assign(b, b.next); b.next = null; any = true; } } return any; }
+async function speakUp() {
+  if (S.voice === 'loading') return; if (S.voice) { S.voice = false; $('voice').setAttribute('aria-pressed', 'false'); for (const p of S.scenes) for (const b of p.beats) b.voice = null; crew.kick(); return redo(); }
+  S.voice = 'loading'; sound ||= new Sound(); $('voice').setAttribute('aria-pressed', 'true'); try { await warmUp((t) => say(t)); S.voice = 'on'; say(''); const on = S.playing; if (!on) film.seek(0); crew.kick(); if (!on) play(0); } catch (e) { console.error(e); S.voice = false; $('voice').setAttribute('aria-pressed', 'false'); say('목소리를 받지 못했습니다. 다시 눌러 주세요.', true); }
+}
 const placeName = (p) => p.custom?.name || PLACES[p.place]?.name || '';
 // ── 장면 ──
 function reel() { $('scenes').hidden = S.scenes.length < 2; $('scenes').replaceChildren(...S.scenes.map((p, i) => el('button', { textContent: `${i + 1} ${placeName(p)}`, onclick: () => !S.busy && open(i), data: { 'aria-pressed': i === S.n } }))); }
-async function open(i, chain = false) { S.n = i; S.picked = null; return shoot(S.scenes[i], { keep: true, chain }); }
+async function open(i, chain = false) { const p = S.scenes[i]; if (p.prep) { if (chain) say('다음 장면의 세트를 정하는 중입니다.'); else wait('조감독이 세트를 정하는 중'); await p.prep; if (chain) say(''); } S.n = i; S.picked = null; settle(p); return shoot(p, { keep: true, chain }); }
 /** 장소와 배우는 두고 시간표만 다시 짠다 */
-function redo() { const t = film.t; pause(); film.compile(); film.seek(t); lane(); panel(); draw(true); }
-async function byScript(useAI) {
-  const parts = splitScenes(S.text).map((text) => ({ text, read: readScript(text) })).filter((x) => x.read.beats.length); if (!parts.length) return say('대사를 "이름: 할 말" 모양으로 한 줄 이상 써 주세요.', true); say(''); let failed = null;
-  if (useAI) { pause(); S.busy = true; panel(); wait(parts.length > 1 ? `조감독이 장면 ${parts.length}개의 촬영을 준비하는 중` : '조감독이 대본을 읽고 촬영을 준비하는 중'); await Promise.all(parts.map(async (x) => { try { x.extra = await ai.prepare(x.text, x.read.beats); } catch (e) { failed = e; } })); S.busy = false; }
-  S.scenes = parts.map((x) => makePlan(x.text, x.extra)); S.name = parts[0].read.title || S.scenes[0].title; S.n = 0; S.picked = null; if (failed) say(`${ai.whyFailed(failed, '조감독')} 우선 대본의 낱말만 보고 찍었습니다.`, true); else if (parts.some((x) => x.read.people.length > 4)) say('한 장면에는 네 사람까지 나옵니다. 앞의 네 사람만 찍었습니다.', true);
-  if (await shoot(S.scenes[0])) play(0);
+function redo() { const t = film.t; pause(); settle(S.plan); film.compile(); film.seek(Math.min(t, film.length)); crew.kick(); lane(); panel(); draw(true); }
+/** 조감독이 세트를 정한다. 대사마다 정해 둔 것은 건드리지 않는다 */
+function dress(p) { if (!S.canAsk) return null; const text = p.text; return (p.prep = ai.stage(text).then((got) => { if (p.text !== text) return; const { beats, people, late, end, after, title, text: t, head, guessed, ...set } = makePlan(text, got); Object.assign(p, set, { title: title || p.title }); }).catch((e) => say(`${ai.whyFailed(e, '조감독')} 우선 대본의 낱말만 보고 찍었습니다.`, true)).finally(() => { p.prep = null; })); }
+/** 장면마다 배역을 정한다. 앞 장면의 배우는 그대로 간다. 뒤 장면의 목소리도 미리 만들 수 있게 된다 */
+async function castAll() { for (const p of S.scenes) { await p.prep; if (!S.scenes.includes(p)) return; S.cast = casting(p); p.cast ||= S.cast; reel(); crew.kick(); } }
+async function byScript() {
+  const parts = splitScenes(S.text).filter((t) => readScript(t).beats.length); if (!parts.length) return say('대사를 "이름: 할 말" 모양으로 한 줄 이상 써 주세요.', true); say(''); pause(); crew.stop(); crew.off = {}; S.asked = true;
+  S.scenes = []; for (const t of parts) S.scenes.push(makePlan(t, {}, S.scenes.at(-1))); S.name = readScript(parts[0]).title; S.n = 0; S.picked = null; S.cast = {}; S.shot = S.text; S.scenes.forEach(dress); crew.go(S.scenes); if (parts.some((t) => readScript(t).people.length > 4)) say('한 장면에는 네 사람까지 나옵니다. 앞의 네 사람만 찍었습니다.', true);
+  const first = S.scenes[0]; if (first.prep) { S.busy = true; panel(); wait('조감독이 세트를 정하는 중'); await first.prep; S.busy = false; } if (S.scenes[0] !== first) return; S.name ||= first.title; if (await shoot(first)) { castAll(); play(0); }
+}
+/** 고친 대사만 다시 찍는다. 아직 안 나온 대사를 고쳤으면 재생을 멈추지 않고 이어 간다 */
+async function fixScript() {
+  const now = S.plan, r = revise(S.scenes, S.text, true); if (!r) return byScript(); if (!r.any) return play(0); S.shot = S.text; S.asked = true; S.scenes = r.scenes; S.name = readScript(splitScenes(S.text)[0]).title || S.name; crew.drop(r.parts.flatMap((x) => x.changed)); crew.scenes = r.scenes; for (const x of r.parts) if (x.set) dress(x.plan); castAll();
+  const n = r.scenes.indexOf(now), here = r.parts[n], ids = here?.changed || [], i = here ? now.beats.findIndex((b) => ids.includes(b.id)) : -1; if (n >= 0) S.n = n; reel();
+  if (here && !here.build && S.playing && !(i < 0 && r.at < n) && (i < 0 || !film.times[i] || film.times[i].start > film.t + 0.2)) { film.grow(); lane(); panel(); crew.kick(); return say(r.lines ? `대사 ${r.lines}줄을 바꿨습니다. 이어서 나옵니다.` : ''); }
+  const at = here && (ids.length || here.build) ? n : r.at, p = r.scenes[at], x = r.parts[at], k = Math.max(0, p.beats.findIndex((b) => x.changed.includes(b.id))); if (at !== n || x.build || p !== S.plan) { if (!(await open(at))) return; } else redo(); say(r.lines ? `대사 ${r.lines}줄만 다시 찍었습니다.` : ''); play(k ? Math.max(0, film.times[k].start - 1.2) : 0);
 }
 
 // ── 재생 ──
 async function play(from = null) {
   if (from === null) { from = film.t; if (film.t >= film.length - 0.1) { if (S.n && S.n === S.scenes.length - 1) await open(0); from = 0; } }
-  if (S.busy || !S.plan) return; if (from !== film.t || from === 0) film.seek(from); S.playing = true; last = performance.now(); $('play').textContent = '멈춤';
-  if (S.sound || rec) { sound ||= new Sound(); sound.start(film.def.sound, { weather: S.plan.weather, inside: !!film.def.in, tones: S.plan.beats.map((b) => b.tone), length: film.length - from }); const i = film.times.findIndex((x) => film.t > x.at && film.t < x.end), v = S.plan.beats[i]?.voice; if (v) sound.speak(v.sound, film.t - film.times[i].at); }
+  if (S.busy || !S.plan) return; const fresh = settle(S.plan); if (fresh || from !== film.t || from === 0) film.seek(Math.min(from, film.length - 0.2)); if (fresh) lane(); crew.kick(); S.playing = true; last = performance.now(); $('play').textContent = '멈춤';
+  if (S.sound || rec) { sound ||= new Sound(); sound.start(film.def.sound, { weather: S.plan.weather, inside: !!film.def.in, tones: S.plan.beats.map((b) => b.tone), length: film.length - from + 40 }); const i = film.times.findIndex((x) => film.t > x.at && film.t < x.end), v = S.plan.beats[i]?.voice; if (v) sound.speak(v.sound, film.t - film.times[i].at); }
 }
 /** 다음 장면으로 이어 간다. 영상을 만드는 중이면 세트를 짓는 동안 녹화를 멈춘다 */
-async function next() { sound?.stop(); rec?.hold(true); if (!(await open(S.n + 1, true))) return pause(); draw(); rec?.hold(false); play(0);
-}
-function pause() { S.playing = false; $('play').textContent = '재생'; sound?.stop(); if (rec) rec.cancel(); }
+async function next() { sound?.stop(); rec?.pause(true); if (!(await open(S.n + 1, true))) return pause(); draw(); rec?.pause(false); play(0); }
+function pause() { S.playing = false; $('hold').hidden = true; $('play').textContent = '재생'; sound?.stop(); if (rec) rec.cancel(); }
 film.onSound = (kind, n) => { if (S.playing && (S.sound || rec)) sound?.effect(kind, n); };
 film.onLine = (i) => { const v = S.plan.beats[i].voice; if (v && S.playing && (S.sound || rec)) sound?.speak(v.sound); };
 let big = [0, 0]; const fit = () => { const r = $('screen').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(Math.min(1920, r.width * k) / 2) * 2; big = [w, Math.round(w / 1.85 / 2) * 2]; slow = 1; draw(true); };
@@ -66,7 +93,9 @@ function draw(shadows = true) {
   $('clock').textContent = `${clock(film.t)} / ${clock(film.length)}`; $('head').style.left = `${(film.t / film.length) * 100}%`; const i = film.cutAt(); if (i !== S.cut) { S.cut = i; for (const [n, b] of [...$('cuts').children].entries()) b.classList.toggle('now', n === i); if (S.tab === 'camera' && !S.playing) panel(); } const li = film.times.findIndex((x) => film.t >= x.start && film.t < x.end + 0.3); if (li !== S.at) { S.at = li; for (const [n, b] of [...$('lines').children].entries()) b.classList.toggle('now', n === li); }
 }
 function tick(now) {
-  requestAnimationFrame(tick); if (!S.playing) return; const dt = Math.min(rec ? 1 : 0.1, (now - last) / 1000); last = now; const going = film.step(dt); draw(count % 2 === 0 || !!rec); rec?.frame();
+  requestAnimationFrame(tick); if (!S.playing) return; const dt = Math.min(rec ? 1 : 0.1, (now - last) / 1000); last = now; const going = film.step(dt), stuck = film.held != null; draw(count % 2 === 0 || !!rec); rec?.pause(stuck); if (!stuck) rec?.frame();
+  // 다음 대사가 아직 준비되지 않았으면 배우는 가만히 숨 쉬며 기다린다. 너무 오래면 짐작한 연기로 넘어간다
+  S.stuck = stuck ? (S.stuck || 0) + dt : 0; $('hold').hidden = S.stuck < 0.7; if (S.stuck > (S.voice === 'on' ? 25 : 9)) { crew.giveUp(S.plan, film.held); film.grow(); }
   // 느린 기기에서는 그리는 크기를 줄여 끊기지 않게 한다
   spent += dt; count++; if (count === 40) { const each = spent / count; if (!rec) { if (each > 0.034 && slow > 0.5) slow *= 0.82; } count = spent = 0; } if (!going) { if (S.scenes[S.n + 1]) { S.playing = false; next(); } else rec ? rec.done() : (pause(), draw()); }
 }
@@ -82,8 +111,8 @@ const pick = (map, now, on, label) => el('div', { className: 'row', data: { role
 const choose = (list, now, on, label) => { const s = el('select', { onchange: (e) => on(e.target.value), data: { 'aria-label': label } }, ...list.map(([k, v]) => el('option', { value: k, textContent: v }))); s.value = now; return s; };
 const PANELS = {
   script() {
-    const area = el('textarea', { id: 'text', value: S.text, spellcheck: false, oninput: (e) => { S.text = e.target.value; }, data: { 'aria-label': '대본' } }), sample = choose([['', '보기 대본 고르기'], ...SCRIPTS.map((s, i) => [i, s.title])], '', (i) => { if (i === '') return; S.text = SCRIPTS[i].text; S.made = null; byScript(false); }, '보기 대본');
-    return [sample, ...(S.canAsk ? [el('textarea', { rows: 2, value: S.idea, placeholder: '찍고 싶은 장면을 한두 문장으로 적으면 작가가 대본을 씁니다', oninput: (e) => { S.idea = e.target.value; }, data: { 'aria-label': '장면 아이디어' } }), el('button', { textContent: '작가에게 대본 맡기기', disabled: S.busy, onclick: write }), pick({ 1: '한 장면', 3: '세 장면' }, S.long, (k) => { S.long = k; panel(); }, '길이')] : []), area, el('p', { className: 'quiet', textContent: '장소: 로 시작하는 줄에 시간과 장소를, 괄호 안에 동작을, 이름: 뒤에 대사를 적습니다. 장소: 를 한 번 더 적으면 다음 장면이 됩니다.' }), el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: S.titled, onchange: (e) => { S.titled = e.target.checked; } }), '첫 화면에 제목 띄우기'), el('button', { className: 'go', textContent: '이 대본으로 찍기', disabled: S.busy, onclick: () => byScript(S.canAsk) })];
+    const area = el('textarea', { id: 'text', value: S.text, spellcheck: false, oninput: (e) => { S.text = e.target.value; clearTimeout(S.wait); S.wait = setTimeout(goLabel, 200); }, onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); shootIt(); } }, data: { 'aria-label': '대본' } }), sample = choose([['', '보기 대본 고르기'], ...SCRIPTS.map((s, i) => [i, s.title])], '', (i) => { if (i === '') return; S.text = SCRIPTS[i].text; S.made = null; byScript(); }, '보기 대본');
+    return [sample, ...(S.canAsk ? [el('textarea', { rows: 2, value: S.idea, placeholder: '찍고 싶은 장면을 한두 문장으로 적으면 작가가 대본을 씁니다', oninput: (e) => { S.idea = e.target.value; }, data: { 'aria-label': '장면 아이디어' } }), el('button', { textContent: '작가에게 대본 맡기기', disabled: S.busy, onclick: write }), pick({ 1: '한 장면', 3: '세 장면' }, S.long, (k) => { S.long = k; panel(); }, '길이')] : []), area, el('p', { className: 'quiet', textContent: '장소: 로 시작하는 줄에 시간과 장소를, 괄호 안에 동작을, 이름: 뒤에 대사를 적습니다. 장소: 를 한 번 더 적으면 다음 장면이 됩니다.' }), el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: S.titled, onchange: (e) => { S.titled = e.target.checked; } }), '첫 화면에 제목 띄우기'), el('button', { className: 'go', id: 'go', textContent: goText(), disabled: S.busy, onclick: shootIt }), S.scenes.length && S.canAsk ? el('button', { textContent: '처음부터 새로 준비하기', disabled: S.busy, onclick: byScript }) : null].filter(Boolean);
   },
   place() {
     const p = S.plan, light = (k, v) => { Object.assign(p, { [k]: v }); film.relight(); const again = k === 'weather'; again ? rebuild() : (panel(), draw()); }, mood = (k, min, max, label) => [el('label', { textContent: label, htmlFor: k }), el('input', { id: k, type: 'range', min, max, step: 0.05, value: p.mood[k] ?? (k === 'bright' ? 1 : 0), oninput: (e) => { p.mood = { ...p.mood, [k]: +e.target.value }; film.relight(); draw(); } })];
@@ -104,10 +133,17 @@ const PANELS = {
   },
   cast() {
     const p = S.plan, list = ROSTER.map((r) => [r.id, `${r.name} (${r.sex}, ${r.age}살)`]);
-    return [el('h2', { textContent: '배우' }), ...p.people.map((n) => el('div', { className: 'role' }, el('b', { textContent: n }), choose(list, S.cast[n], (id) => { S.cast[n] = id; rebuild(); }, `${n} 역 배우`))), el('h2', { textContent: '대사마다 연기' }), S.canAsk ? el('button', { textContent: '배우에게 연기 맡기기', disabled: S.busy, onclick: perform }) : null, ...p.beats.map((b, i) => el('div', { className: 'line' }, el('p', {}, el('b', { textContent: `${b.who} ` }), b.line), choose([...(b.cue ? [['own', '배우가 정한 대로']] : []), ...Object.entries(TONE).map(([k, t]) => [k, t.name])], b.cue && !b.plain ? 'own' : b.tone, (k) => { if (k === 'own') b.plain = false; else { b.tone = k; b.plain = true; } if (b.plain && b.cue) { b.kept = b.cue; b.cue = null; } else if (!b.plain && b.kept) b.cue = b.kept; const t = film.times[i].at; redo(); film.seek(Math.max(0, t - 0.4)); play(film.t); }, `${b.who}의 말투`), b.think ? el('p', { className: 'think', textContent: b.think }) : null))].filter(Boolean);
+    return [el('h2', { textContent: '배우' }), ...p.people.map((n) => el('div', { className: 'role' }, el('b', { textContent: n }), choose(list, S.cast[n], (id) => { S.cast[n] = id; rebuild(); }, `${n} 역 배우`))), el('h2', { textContent: '대사마다' }), el('p', { className: 'quiet', textContent: '대사를 고치면 그 대사만 다시 찍습니다.' }), ...p.beats.map((b, i) => el('div', { className: 'line' }, el('b', { textContent: b.who }), choose([...(S.canAsk ? [['own', '배우가 정한 대로']] : []), ...Object.entries(TONE).map(([k, t]) => [k, t.name])], S.canAsk && !b.plain ? 'own' : b.tone, (k) => { if (k === 'own') { b.plain = false; b.cue = b.kept || null; } else { b.tone = k; b.plain = true; b.kept = b.cue || b.kept; b.cue = null; } const t = film.times[i].start; redo(); play(Math.max(0, t - 0.8)); }, `${b.who}의 말투`), el('textarea', { rows: 1, className: 'say', value: b.line, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: (e) => { const t = e.target.value.replace(/\s+/g, ' ').trim(); if (t && t !== b.line) reword(p, i, t); }, data: { 'aria-label': `${b.who}의 대사` } }), S.canAsk ? el('input', { type: 'text', className: 'wish', placeholder: '어떻게 고칠지 (비워도 됩니다)', data: { 'aria-label': '각색 주문' } }) : null, S.canAsk ? el('button', { textContent: '각색 맡기기', onclick: () => adapt(p, i) }) : null, b.think ? el('p', { className: 'think', textContent: b.think }) : null))].filter(Boolean);
   },
 };
 function panel() { for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === S.tab); $('panel').replaceChildren(...(S.plan || S.tab === 'script' ? PANELS[S.tab]() : [])); }
+/** 대본에서 바뀐 만큼만 다시 찍는다 */
+function goText() { if (!S.scenes.length || S.text === S.shot) return '처음부터 보기'; const r = revise(S.scenes, S.text); return !r ? '이 대본으로 찍기' : !r.any ? '처음부터 보기' : r.lines ? `고친 대사 ${r.lines}줄만 다시 찍기` : r.sets ? '바뀐 장소로 다시 찍기' : '고친 곳만 다시 찍기'; }
+function goLabel() { if ($('go')) $('go').textContent = goText(); }
+function shootIt() { if (S.busy) return; return !S.scenes.length || S.text !== S.shot ? fixScript() : S.n ? open(0).then(() => play(0)) : play(0); }
+/** 대본 글에서 이 대사 한 줄만 바꾼다 */
+function reword(p, i, line) { const b = p.beats[i], scenes = splitScenes(S.text), k = S.scenes.indexOf(p), nth = p.beats.slice(0, i).filter((x) => x.who === b.who).length; let n = -1; const rows = (scenes[k] || '').split('\n').map((row) => { const m = row.match(/^(\s*)([^:：]+?)(\s*[:：]\s*)(.+)$/); if (!m || m[2].replace(/\(.*\)/, '').trim() !== b.who) return row; if (++n !== nth) return row; const tag = m[4].match(/^\([^)]*\)\s*/)?.[0] || ''; return `${m[1]}${m[2]}${m[3]}${/^\(/.test(line) ? '' : tag}${line}`; }); scenes[k] = rows.join('\n'); S.text = scenes.join('\n\n'); return fixScript(); }
+async function adapt(p, i) { const b = p.beats[i], wish = $('panel').querySelectorAll('.wish')[i]?.value || ''; say(`작가가 ${b.who}의 대사를 고치는 중입니다.`); try { await reword(p, i, await ai.rewrite(p, i, wish)); } catch (e) { say(ai.whyFailed(e, '작가'), true); } }
 /** 세트 꾸미기. 벽과 바닥, 계절, 좌우, 물건과 배우 자리 */
 function dressing() {
   const p = S.plan, set = (p.set ||= {}), inside = !!film.def?.in, again = (e) => { p.set = { ...p.set, ...e }; rebuild(); }, it = film.stage?.items.find((x) => x.key && x.key === S.picked), who = 'ABCD'.includes(S.picked || '-') ? S.picked : null, add = Object.entries(PROPS).filter(([, v]) => v.words.length && (inside ? !v.out : !v.wall)).map(([k, v]) => [k, v.name]).sort((a, b) => a[1].localeCompare(b[1], 'ko'));
@@ -126,18 +162,12 @@ async function write() {
   if (!S.idea.trim()) return say('찍고 싶은 장면을 먼저 적어 주세요.', true); S.busy = true; panel(); say('작가가 대본을 쓰는 중입니다.');
   try { S.text = await ai.writeScript(S.idea, +S.long); say('작가가 대본을 썼습니다. 고칠 곳을 고친 뒤 찍어 보세요.'); } catch (e) { say(ai.whyFailed(e, '작가'), true); } S.busy = false; panel();
 }
-async function perform() {
-  const p = S.plan, todo = p.beats.map((_, i) => i); let done = 0, failed = null; S.busy = true; panel(); say(`배우가 대사마다 연기를 정하는 중입니다. 0/${todo.length}`);
-  await Promise.all([0, 1, 2].map(async () => { while (todo.length && !failed) { const i = todo.shift(); try { const r = await ai.act(p, i); Object.assign(p.beats[i], { cue: { say: r.say, after: r.after }, think: r.think, plain: false }); say(`배우가 대사마다 연기를 정하는 중입니다. ${++done}/${p.beats.length}`); } catch (e) { if (e?.code === 'invalid_json') continue; failed = e; } } }));
-  S.busy = false; failed ? say(ai.whyFailed(failed, '배우'), true) : say('배우가 정한 연기로 바꿨습니다.'); if (done) { redo(); play(0); } else panel();
-}
-
 // ── 영상 저장 ──
 async function save() {
   if (rec || S.busy || !S.plan) return; const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t)); if (!type) return say('이 브라우저에서는 영상을 만들 수 없습니다. 크롬이나 사파리에서 열어 주세요.', true);
-  pause(); sound ||= new Sound(); if (S.voice) { S.busy = true; for (const p of S.scenes) await voicing(p); wait(''); S.busy = false; } const c = el('canvas', { width: 1280, height: 720 }), g = c.getContext('2d'), stream = c.captureStream(30); for (const t of sound.tap.stream.getAudioTracks()) stream.addTrack(t); const m = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 9e6 }), parts = []; m.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  pause(); sound ||= new Sound(); const c = el('canvas', { width: 1280, height: 720 }), g = c.getContext('2d'), stream = c.captureStream(30); for (const t of sound.tap.stream.getAudioTracks()) stream.addTrack(t); const m = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 9e6 }), parts = []; m.ondataavailable = (e) => e.data.size && parts.push(e.data);
   const end = (keep) => new Promise((ok) => { m.onstop = () => ok(keep ? new Blob(parts, { type: type.split(';')[0] }) : null); m.state === 'inactive' ? ok(null) : m.stop(); }), finish = () => { rec = null; $('save').textContent = '영상으로 저장'; };
-  rec = { hold(on) { if (m.state !== 'inactive') on ? m.pause() : (this.frame(), m.resume()); }, frame() { g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.drawImage(lens.gl.domElement, 0, 14, 1280, 692); const shown = titleShown(); if (shown) { g.save(); g.globalAlpha = shown; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18; g.textAlign = 'center'; g.font = "700 68px 'IBM Plex Sans KR', sans-serif"; g.fillText(S.name, 640, 380, 1150); g.restore(); } const t = film.caption; if (t) { g.font = "500 34px 'IBM Plex Sans KR', sans-serif"; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 10; g.fillStyle = '#fff'; const words = t.split(' '), rows = ['']; for (const w of words) { const next = `${rows.at(-1)} ${w}`.trim(); g.measureText(next).width > 1060 ? rows.push(w) : (rows[rows.length - 1] = next); } rows.forEach((r, i) => { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.strokeText(r, 640, 664 - (rows.length - 1 - i) * 44); g.fillText(r, 640, 664 - (rows.length - 1 - i) * 44); }); g.shadowBlur = 0; } },
+  rec = { pause(on) { if (m.state === 'inactive' || (m.state === 'paused') === on) return; on ? m.pause() : (this.frame(), m.resume()); }, frame() { g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720); g.drawImage(lens.gl.domElement, 0, 14, 1280, 692); const shown = titleShown(); if (shown) { g.save(); g.globalAlpha = shown; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18; g.textAlign = 'center'; g.font = "700 68px 'IBM Plex Sans KR', sans-serif"; g.fillText(S.name, 640, 380, 1150); g.restore(); } const t = film.caption; if (t) { g.font = "500 34px 'IBM Plex Sans KR', sans-serif"; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 10; g.fillStyle = '#fff'; const words = t.split(' '), rows = ['']; for (const w of words) { const next = `${rows.at(-1)} ${w}`.trim(); g.measureText(next).width > 1060 ? rows.push(w) : (rows[rows.length - 1] = next); } rows.forEach((r, i) => { g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 5; g.strokeText(r, 640, 664 - (rows.length - 1 - i) * 44); g.fillText(r, 640, 664 - (rows.length - 1 - i) * 44); }); g.shadowBlur = 0; } },
     async done() { const r = rec; r.over = true; S.playing = false; sound.stop(); const blob = await end(true); finish(); $('play').textContent = '재생'; draw(); const name = `${(S.name || '한 컷').replace(/[\\/:*?"<>|]/g, '')}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`; S.file = { name, blob }; const d = await S.down; if (d) { try { await d.save({ filename: name, data: blob }); say('영상을 저장했습니다.'); } catch (e) { say(e?.code === 'declined' || e?.code === 'cancelled' ? '저장을 그만두었습니다.' : '영상을 저장하지 못했습니다. 다시 눌러 주세요.', true); } } else { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); say('영상을 저장했습니다.'); } },
     cancel() { if (this.over) return; end(false); finish(); say('영상 만들기를 멈췄습니다.'); } };
   if (S.n) { const r = rec; rec = null; await open(0); rec = r; } say('처음부터 끝까지 재생하면서 영상을 만듭니다. 끝날 때까지 이 화면을 열어 두세요.'); $('save').textContent = '만드는 중'; film.seek(0); draw(); rec.frame(); m.start(1000); play(0);
@@ -152,5 +182,5 @@ $('view').addEventListener('wheel', (e) => { if (!free()) return; e.preventDefau
 $('view').className = 'free'; $('play').onclick = () => (S.playing ? (pause(), draw(), panel()) : play()); $('save').onclick = save; $('voice').onclick = () => !S.busy && speakUp(); canSpeak().then((ok) => { $('voice').hidden = !ok; }); $('sound').onclick = () => { S.sound = !S.sound; $('sound').setAttribute('aria-pressed', S.sound); if (!S.sound) sound?.stop(); else if (S.playing) play(film.t); };
 $('tabs').onclick = (e) => { const t = e.target.dataset.tab; if (t && !(S.busy && t !== 'script')) { S.tab = t; panel(); } }; addEventListener('keydown', (e) => { if (e.code === 'Space' && !/TEXTAREA|SELECT|BUTTON|INPUT/.test(e.target.tagName)) { e.preventDefault(); $('play').click(); } }); addEventListener('resize', fit);
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.playing) pause(); });
-S.down = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null); ai.hasAI().then((ok) => { S.canAsk = ok; if (S.tab === 'script') panel(); }); panel(); fit(); requestAnimationFrame(tick); S.scenes = [makePlan(S.text)]; S.name = S.scenes[0].title; const money = () => { const all = Object.values(ai.spent).reduce((a, b) => a + b, 0), m = left(START, ai.spent); $('money').textContent = all ? (m.over ? `예산 ${m.text}` : `남은 예산 ${m.text}`) : ''; $('money').className = m.over ? 'over' : ''; }; ai.onSpend(money); shoot(S.scenes[0]).then(() => { film.seek(4.5); draw(); });
-if (/^(localhost|127\.)/.test(location.hostname)) Object.assign(window, { film, S, lens, world, play, pause, draw });
+S.down = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null); ai.hasAI().then((ok) => { S.canAsk = ok; if (ok) for (const p of S.scenes) for (const b of p.beats) b.directed = true; if (S.tab === 'script') panel(); }); panel(); fit(); requestAnimationFrame(tick); S.scenes = [makePlan(S.text)]; S.shot = S.text; S.name = S.scenes[0].title; crew.scenes = S.scenes; const money = () => { const all = Object.values(ai.spent).reduce((a, b) => a + b, 0), m = left(START, ai.spent); $('money').textContent = all ? (m.over ? `예산 ${m.text}` : `남은 예산 ${m.text}`) : ''; $('money').className = m.over ? 'over' : ''; }; ai.onSpend(money); shoot(S.scenes[0]).then(() => { film.seek(4.5); draw(); });
+if (/^(localhost|127\.)/.test(location.hostname)) Object.assign(window, { film, S, lens, world, play, pause, draw, crew });

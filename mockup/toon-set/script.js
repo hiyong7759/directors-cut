@@ -36,6 +36,14 @@ export function readScript(text) {
   return { title, head: head.trim(), people, beats, after: before.trim() };
 }
 
+let serial = 0;
+/** 대사 하나의 말투, 화면, 동작. 조감독(AI)의 답 a가 있으면 그것을, 없거나 잘못된 것은 낱말로 짐작한다 */
+export function direct(b, a, names) {
+  a ||= {}; const acts = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : [...readActs(b.before, names, b.who), ...readActs(b.note, names, b.who)];
+  return { acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null };
+}
+/** 처음 들어오는 사람은 그때까지 화면에 없다 */
+export const lateOnes = (beats) => Object.fromEntries(beats.flatMap((b, i) => b.acts.filter((a) => a.kind === 'enter' && a.who).map((a) => [a.who, i])).reverse().filter(([w, i]) => !beats.slice(0, i).some((b) => b.who === w)));
 /** 대본 → 촬영 계획. ai가 준 계획이 있으면 그 값을 먼저 쓰고 빠지거나 잘못된 것만 짐작으로 채운다 */
 export function makePlan(text, ai = {}, before = null) {
   const s = readScript(text), opening = `${s.head} ${s.beats[0]?.before || ''}`, all = text, valid = (v, list) => (list.includes(v) ? v : null);
@@ -47,7 +55,7 @@ export function makePlan(text, ai = {}, before = null) {
   for (const [id, n] of [...tail, ...score(spot, 6), ...score(opening, 5), ...score(all, 1)]) sums[id] = (sums[id] || 0) + n; const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
   const place = ai.custom ? null : valid(ai.place, Object.keys(PLACES)) || (top[1] ? top[0] : before?.place || 'cafe'), weather = valid(ai.weather, ['clear', 'rain', 'snow', 'fog', 'cloudy']) || first(WEATHER, all, 'clear'), time = valid(ai.time, ['dawn', 'day', 'evening', 'night']) || first(TIMES, s.head, null) || first(TIMES, opening, null) || (place && PLACES[place].night ? 'night' : first(TIMES, all, 'day'));
   const props = [...new Set([...(Array.isArray(ai.props) ? ai.props : []), ...findProps(all)])].filter((id) => PROPS[id]).slice(0, 8), names = s.people.slice(0, 4);
-  const beats = s.beats.filter((b) => names.includes(b.who)).map((b, i) => { const a = ai.beats?.[i] || {}, stage = readActs(b.before, names, b.who), own = readActs(b.note, names, b.who); const acts = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : [...stage, ...own]; return { ...b, acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null }; });
-  const end = readActs(s.after, names, beats.at(-1)?.who), entering = beats.flatMap((b, i) => b.acts.filter((a) => a.kind === 'enter' && a.who).map((a) => [a.who, i])), late = Object.fromEntries(entering.reverse().filter(([w, i]) => !beats.slice(0, i).some((b) => b.who === w)));
-  return { title: s.title || ai.title || '', place, custom: ai.custom || null, set: ai.set || {}, season: ai.season || guessSeason(all) || 'auto', time, weather, lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late, mood: ai.mood || {} };
+  const beats = s.beats.filter((b) => names.includes(b.who)).map((b, i) => ({ ...b, id: ++serial, ...direct(b, ai.beats?.[i], names) }));
+  const end = readActs(s.after, names, beats.at(-1)?.who);
+  return { text, head: s.head, guessed: findProps(all), title: s.title || ai.title || '', place, custom: ai.custom || null, set: ai.set || {}, season: ai.season || guessSeason(all) || 'auto', time, weather, lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late: lateOnes(beats), mood: ai.mood || {} };
 }
