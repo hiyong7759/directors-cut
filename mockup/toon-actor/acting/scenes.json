@@ -1,0 +1,6 @@
+[
+ {"id": "ai-hold", "who": "woman", "set": "헤어진 지 얼마 안 된 네가 혼자 있다가, 걱정하는 친구를 마주쳤다. 약한 모습을 보이고 싶지 않다.", "heard": "야… 너 울어?", "line": "아냐, 괜찮아… 괜찮아.", "tone": "surprised, soft, worried"},
+ {"id": "ai-pass", "who": "woman", "set": "세 번째 도전한 시험의 발표 날이다. 떨어졌을 거라 생각하고 확인도 안 하고 있었다.", "heard": "야, 너 붙었대!", "line": "진짜? 나 진짜 붙었어?", "tone": "excited, shouting with joy"},
+ {"id": "ai-part", "who": "man", "set": "오래 만난 연인과 카페에 마주 앉아 있다. 요즘 둘 사이가 이상하다는 걸 너도 알고 있었다. 아직 좋아한다.", "heard": "우리 그만하자.", "line": "그래. 밥은 꼭 챙겨 먹고.", "tone": "quiet, tired, hesitant, sad"},
+ {"id": "ai-own", "who": "man", "set": "친한 친구의 비밀을 네가 실수로 다른 사람에게 말했다. 친구가 이제 알아챈 것 같다.", "heard": "혹시 이거, 네가 말했어?", "line": "미안. 내가 그랬어.", "tone": "hurt, low, careful"}
+]

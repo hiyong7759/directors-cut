@@ -70,6 +70,19 @@ export const SCENES = [
     ['after', 2.4, { face: { browSad: 0.7, eyeSmile: 1, mouthSmile: 1 }, body: { pitch: 9, roll: 6, tear: 1, wet: 1, shake: 0.6, breath: 2, blush: 0.55, hand: 1 }, hand: 'chest' }]] },
 ];
 
+/** 배우 AI가 스스로 정한 연기를 읽는다. 지시문은 acting/brief.md, 답은 acting/ai-*.json 에 그대로 있다
+ *  AI는 "손을 목에"라고만 적고 얼마나 드는지는 빼먹거나, 침 삼키기를 몸 칸에 적기도 한다. 뜻은 분명하니 여기서 맞춰 준다 */
+export async function selfDirected() {
+  const read = async (f) => { const r = await fetch(`acting/${f}.json`); if (!r.ok) throw new Error(`연기 지시를 읽지 못했습니다 (${r.status})`); return r.json(); }, list = await read('scenes');
+  return Promise.all(list.map(async (s) => {
+    const a = await read(s.id), cues = a.cues.map(([on, off, c]) => {
+      const { gulp, blink, ...body } = c.body || {}, out = { ...c, body: { ...body, ...(blink !== undefined && { blink }) } }; if (gulp) out.gulp = 1;
+      if (c.hand && !body.hand) out.body.hand = 1; return [on, off, out];
+    });
+    return { ...s, name: `“${s.line}”`, note: a.note, wait: a.wait, rest: a.rest, cues };
+  }));
+}
+
 const LEAD = 0.9; // 상대가 말을 걸기 전, 혼자 있던 얼굴을 보여 주는 시간
 /** 연기를 처음부터 돌린다. 같은 배우, 같은 장면이면 늘 똑같은 연기가 나온다. 소리는 onSound로 알려 준다 */
 export class Player {
