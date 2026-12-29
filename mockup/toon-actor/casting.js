@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { CAST, load, mime } from './cast.js';
 import { SCENES, Player } from './scenes.js';
+import { improvise } from './perform.js';
 import { TONES, prepare, saved, voiceFor } from './voice.js';
 import { studio } from './studio.js';
 
@@ -12,8 +13,6 @@ const world = new T.Scene(), aim = studio(renderer, world), camera = new T.Persp
 const floor = new T.Mesh(new T.CircleGeometry(3, 48), new T.ShadowMaterial({ opacity: 0.25 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; world.add(floor);
 const stool = new T.Mesh(new T.CylinderGeometry(0.19, 0.17, 0.47, 32), new T.MeshStandardMaterial({ color: '#6d5a48', roughness: 0.8 })); stool.position.y = 0.235; stool.visible = false; stool.castShadow = stool.receiveShadow = true; world.add(stool);
 const NAMES = { plain: '담담하게', low: '망설이며', bright: '힘 있게', truly: '다정하게', happy: '신나서', mask: '억지로 웃으며', hold: '울음을 참으며', cry: '울면서', angry: '화내며', swallow: '화를 누르며', alive: '놀라서', lie: '둘러대며', doubt: '떠보며', flutter: '설레며' };
-// 말투에 어울리는 얼굴. scenes.js의 장면에서 대사하는 순간의 얼굴을 빌려 쓴다
-const FACE = { truly: 'truly', happy: 'truly', mask: 'mask', hold: 'hold', cry: 'hold', swallow: 'swallow', angry: 'swallow', flutter: 'flutter', lie: 'lie', doubt: 'doubt', alive: 'alive' };
 let hello = null, audio = null, sound = null, voiced = false, turnAt = 0, words = null; // turnAt: 마지막에 누른 것만 소리를 낸다
 let actor = null, wanted = '', player = null, shot = 'full', pose = 'stand', turn = 0, last = 0;
 
@@ -36,10 +35,10 @@ function hush() { try { sound?.stop(); } catch { /* 이미 끝났다 */ } sound 
 async function play(data, wait = 0) { const b = await audio.decodeAudioData(data.slice(0)); return () => { hush(); sound = audio.createBufferSource(); const g = audio.createGain(); g.gain.value = 1.7; sound.buffer = b; sound.connect(g).connect(audio.destination); sound.start(audio.currentTime + wait); }; }
 const tell = (text) => { $('voicing').textContent = text; };
 /** 표정과 함께 한마디 한다 */
-function speakNow(v, start, line, tone) { const from = SCENES.find((s) => s.id === FACE[tone]), cue = from?.cues.find(([on]) => on === 'line')?.[2]; player = null; if (cue) actor.cue(cue); else actor.cue({ face: { browUp: 0.25 }, body: { pitch: 1 } }); actor.say(v); words = { text: line, until: actor.t + v.secs + 0.6 }; start(); }
-async function greet() { const now = wake(), id = wanted; try { hello ||= await (await fetch('voices/hello.json')).json(); const start = await play(await (await fetch(`voices/hello-${id}.mp3`)).arrayBuffer()); if (now === turnAt && actor === ready[id]) speakNow(hello[id], start, hello[id].line, hello[id].tone); } catch (e) { console.error(e); tell('목소리를 읽지 못했습니다. 다시 눌러 주세요.'); } }
+function speakNow(v, start, line, tone) { player = null; actor.play(improvise({ line, voice: v, tone }).say, { wait: 0.7, voice: v }); words = { text: line, until: actor.t + v.secs + 1.3 }; start(); }
+async function greet() { const now = wake(), id = wanted; try { hello ||= await (await fetch('voices/hello.json')).json(); const start = await play(await (await fetch(`voices/hello-${id}.mp3`)).arrayBuffer(), 0.7); if (now === turnAt && actor === ready[id]) speakNow(hello[id], start, hello[id].line, hello[id].tone); } catch (e) { console.error(e); tell('목소리를 읽지 못했습니다. 다시 눌러 주세요.'); } }
 async function voiceOn() { $('voice').disabled = true; try { await prepare((got, all) => tell(`목소리를 받는 중 ${Math.round((got / all) * 100)}%`)); voiced = true; tell(''); $('voice').hidden = true; $('write').hidden = false; } catch (e) { console.error(e); tell('목소리를 받지 못했습니다. 다시 눌러 주세요.'); } $('voice').disabled = false; }
-async function sayThis() { const line = $('line').value.trim(), tone = $('tone').value, id = wanted, now = wake(); if (!line || !actor) return; tell('목소리를 만드는 중'); const v = await voiceFor(id, line, { tone }); if (now !== turnAt) return; tell(v ? '' : '이 대사는 소리로 만들지 못했습니다.'); if (v && actor === ready[id]) speakNow(v, await play(v.audio), line, tone); }
+async function sayThis() { const line = $('line').value.trim(), tone = $('tone').value, id = wanted, now = wake(); if (!line || !actor) return; tell('목소리를 만드는 중'); const v = await voiceFor(id, line, { tone }); if (now !== turnAt) return; tell(v ? '' : '이 대사는 소리로 만들지 못했습니다.'); if (v && actor === ready[id]) speakNow(v, await play(v.audio, 0.7), line, tone); }
 async function act(scene) {
   if (!actor) return; const now = wake(), id = wanted; let v = null, start = null; if (voiced) { tell('목소리를 만드는 중'); v = await voiceFor(id, scene.line, { tone: scene.id }); if (now !== turnAt || actor !== ready[id]) return; tell(''); if (v) start = await play(v.audio); }
   v ||= mime(scene.line); const body = { ...actor.body }; player = new Player(actor, scene, { ...v, heard: mime(scene.heard).secs }, (kind) => { if (kind === 'line') start?.(); }); actor.pose(pose); for (const k of ['sit', 'walk', 'left', 'right', 'stride']) actor.body[k] = body[k];
