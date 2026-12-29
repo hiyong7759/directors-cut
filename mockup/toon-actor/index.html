@@ -15,6 +15,7 @@
     <canvas id="view"></canvas>
     <p id="subtitle" aria-live="polite"></p>
     <p id="loading" role="status">배우를 부르는 중</p>
+    <button id="start" hidden>소리 켜고 연기 보기</button>
   </section>
   <section class="desk">
     <div class="row">
@@ -25,7 +26,7 @@
     <ul id="same"></ul>
     <h2>다른 장면</h2>
     <ul id="more"></ul>
-    <button id="again" class="again">다시 연기</button>
+    <div class="foot"><button id="again">다시 연기</button><button id="sound" aria-pressed="true">소리 켜짐</button></div>
   </section>
 </main>
 <script type="module" src="main.js"></script>

@@ -23,8 +23,14 @@ li strong { display: block; font-weight: 500; }
 li span { display: block; font-size: 14px; color: var(--dim); }
 li [aria-current='true'] { background: var(--red); color: #fff; }
 li [aria-current='true'] span { color: #fff; }
-.again { width: 100%; margin-top: 16px; background: var(--ink); color: #fff; font-weight: 500; }
+.foot { position: sticky; bottom: -20px; display: flex; gap: 8px; margin-top: 16px; padding: 8px 0 20px; background: var(--paper); }
+.foot button { flex: 1; border: 1px solid var(--ink); font-weight: 500; }
+#again { flex: 2; background: var(--ink); color: #fff; }
+#start { position: absolute; inset: auto 0 9%; margin: auto; width: max-content; min-height: 52px; padding: 0 28px; background: var(--red); color: #fff; font-weight: 700; }
+#start[hidden] { display: none; }
+#subtitle.other { font-weight: 400; color: #d5dbe0; }
 @media (max-width: 860px) {
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52dvh minmax(0, 1fr); }
   .desk { padding: 16px; }
+  .foot { bottom: -16px; padding-bottom: 16px; }
 }

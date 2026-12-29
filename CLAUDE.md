@@ -11,4 +11,5 @@
   - `docs/research/film-theater-production.md` — 실제 영화·연극 제작 과정, 부서장 역할과 지시 체계
   - `docs/research/camera-and-shooting.md` — 카메라, 샷, 동선 평면도, 조명, 컷신 (촬영 화면 설계의 근거)
   - `docs/research/actor-role-preparation.md` — 배우의 배역 준비 방법 (AI 배우 맥락 설계의 근거)
+  - `docs/research/screen-acting-detail.md` — 화면 연기의 세부: 시선, 웃음, 깜빡임, 울음, 말투 (배우 표정과 목소리의 근거)
   - `docs/research/actor-personas-public.md` — 실존 배우의 공개된 배역 이력 (배우 페르소나 시험용)

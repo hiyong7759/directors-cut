@@ -9,8 +9,8 @@ const SHOTS = { close: { tall: 0.36, up: 0.055, fov: 18 }, bust: { tall: 0.72, u
 const renderer = new T.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const world = new T.Scene(); world.background = new T.Color('#79828a');
 const sun = new T.DirectionalLight(0xffffff, 1.9); sun.position.set(1, 1.2, 1.6); world.add(sun, new T.AmbientLight(0xffffff, 0.65));
-const camera = new T.PerspectiveCamera(20, 1, 0.05, 20), cast = {};
-let who = 'man', shot = 'close', scene = SCENES[0], player = null, headY = 1.4, last = 0;
+const camera = new T.PerspectiveCamera(20, 1, 0.05, 20), cast = {}, lines = {}, clips = {};
+let who = 'man', shot = 'close', scene = SCENES[0], player = null, begun = false, muted = false, audio = null, playing = [], headY = 1.4, last = 0;
 
 function frame() {
   const s = SHOTS[shot], w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
@@ -20,34 +20,50 @@ function frame() {
   const y = headY + s.up; camera.position.set(0, y + 0.01, tall / 2 / Math.tan((s.fov * Math.PI) / 360)); camera.lookAt(0, y, 0);
 }
 function tick(now) {
-  requestAnimationFrame(tick); let dt = Math.min(0.1, (now - last) / 1000); last = now; if (!player) return;
+  requestAnimationFrame(tick); let dt = Math.min(0.5, (now - last) / 1000); last = now; if (!player) return; if (!begun) dt = 0;
   // 화면이 느린 기기에서도 연기의 박자는 같아야 하므로 잘게 나눠 돌린다
   while (dt > 0) { player.step(Math.min(dt, 1 / 60)); dt -= 1 / 60; }
-  $('subtitle').textContent = player.talking ? scene.line : ''; frame(); renderer.render(world, camera);
+  const c = begun ? player.caption : null; $('subtitle').textContent = c?.text || ''; $('subtitle').className = c?.who || ''; frame(); renderer.render(world, camera);
 }
 function play(next) {
   scene = next; for (const b of document.querySelectorAll('li button')) b.setAttribute('aria-current', b.dataset.scene === scene.id);
-  if (cast[who]) player = new Player(cast[who], scene);
+  hush(); if (!cast[who]) return; const now = { who, id: scene.id };
+  player = new Player(cast[who], scene, lines[who][scene.id], (kind) => sound(now, kind)); if (begun) { clip(now, 'heard'); clip(now, 'line'); }
+}
+function hush() { for (const s of playing) s.stop(); playing = []; }
+/** 목소리 파일은 고른 장면 것만 받는다. 한 번 받은 것은 다시 받지 않는다 */
+function clip({ who: w, id }, kind) {
+  const url = `voices/${w}-${id}${kind === 'heard' ? '-heard' : ''}.mp3`;
+  return (clips[url] ||= fetch(url).then((x) => { if (!x.ok) throw new Error(`목소리를 읽지 못했습니다 (${x.status})`); return x.arrayBuffer(); }).then((b) => audio.decodeAudioData(b)).catch((e) => { delete clips[url]; console.error(e); return null; }));
+}
+async function sound(now, kind) {
+  if (muted || !audio) return; const mine = player, at = mine?.t ?? 0, buffer = await clip(now, kind); if (!buffer || muted || (mine && player !== mine)) return;
+  const s = audio.createBufferSource(), g = audio.createGain(); g.gain.value = 1.7; s.buffer = buffer; s.connect(g).connect(audio.destination); s.start(0, Math.max(0, (mine?.t ?? 0) - at)); playing.push(s); // 늦게 받아졌으면 그만큼 건너뛰어 입과 맞춘다
+}
+/** 브라우저는 사람이 누르기 전에는 소리를 못 내게 막는다. 그래서 처음 한 번은 버튼을 누르게 한다 */
+async function begin() {
+  if (!begun) { begun = true; $('start').hidden = true; audio = new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); }
 }
 async function call(name) {
   who = name; for (const b of $('actors').children) b.setAttribute('aria-pressed', b.dataset.actor === name);
   const wait = $('loading'); player = null;
   if (!cast[name]) {
     wait.hidden = false; wait.textContent = '배우를 부르는 중';
-    try { cast[name] = await Actor.load(`actors/${name}.glb`, (n) => { if (who === name) wait.textContent = `배우를 부르는 중 ${Math.min(99, Math.round((n / BYTES[name]) * 100))}%`; }); }
+    try { lines[name] = await (await fetch(`voices/${name}.json`)).json(); cast[name] = await Actor.load(`actors/${name}.glb`, (n) => { if (who === name) wait.textContent = `배우를 부르는 중 ${Math.min(99, Math.round((n / BYTES[name]) * 100))}%`; }); }
     catch (e) { console.error(e); if (who === name) wait.textContent = '배우를 부르지 못했습니다. 새로고침해 주세요.'; return; }
   }
   if (who !== name) return; // 기다리는 사이 다른 배우를 골랐다
-  for (const k in cast) world.remove(cast[k].root); world.add(cast[name].root); cast[name].reset(); cast[name].step(0); cast[name].root.updateMatrixWorld(true);
-  headY = cast[name].vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).y; wait.hidden = true; play(scene);
+  for (const k in cast) world.remove(cast[k].root); world.add(cast[name].root); cast[name].root.updateMatrixWorld(true); cast[name].reset(); cast[name].step(0); cast[name].root.updateMatrixWorld(true);
+  headY = cast[name].vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).y; wait.hidden = true; $('start').hidden = begun; play(scene);
 }
 
 for (const s of SCENES) {
   const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('strong'), note = document.createElement('span');
-  name.textContent = s.line === '괜찮아.' ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); b.onclick = () => play(s); li.append(b); $(s.line === '괜찮아.' ? 'same' : 'more').append(li);
+  name.textContent = /괜찮아\.$/.test(s.line) ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); b.onclick = async () => { await begin(); play(s); }; li.append(b); $(/괜찮아\.$/.test(s.line) ? 'same' : 'more').append(li);
 }
 $('actors').onclick = (e) => e.target.dataset.actor && call(e.target.dataset.actor);
 $('shots').onclick = (e) => { if (!e.target.dataset.shot) return; shot = e.target.dataset.shot; for (const b of $('shots').children) b.setAttribute('aria-pressed', b === e.target); };
-$('again').onclick = () => play(scene);
+$('again').onclick = $('start').onclick = async () => { await begin(); play(scene); };
+$('sound').onclick = () => { muted = !muted; if (muted) hush(); $('sound').setAttribute('aria-pressed', !muted); $('sound').textContent = muted ? '소리 꺼짐' : '소리 켜짐'; };
 requestAnimationFrame(tick); call('man');
 window.stage = { get player() { return player; } }; // 시험에서 연기가 어디까지 갔는지 본다
