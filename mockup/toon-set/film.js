@@ -7,6 +7,7 @@ import { Body, ROSTER, crowdFor } from './bodies.js';
 import { TONE, HEAR } from './acting.js';
 import * as shots from './shots.js';
 import './more.js';
+import { dress, seasonOf } from './set.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), KEYS = ['A', 'B', 'C', 'D'];
 /** 대사를 말하는 데 걸리는 시간과, 입을 언제 어떻게 여는지. 목소리가 없을 때 쓴다 */
@@ -21,8 +22,8 @@ export class Film {
   constructor(world) { this.world = world; this.bodies = {}; this.crowd = []; this.t = 0; this.pool = new Map(); }
   /** 세트와 배우를 준비한다. cast는 배역 → 배우 id */
   async load(plan, cast, say = () => {}) {
-    const same = this.plan && JSON.stringify([this.plan.place, this.plan.custom, this.plan.props, this.plan.people, this.plan.weather === 'snow']) === JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow']);
-    this.plan = plan; this.cast = cast; if (!same || !this.stage) { say('세트를 짓는 중'); await new Promise((r) => setTimeout(r, 30)); this.stage?.dispose(); const def = plan.custom ? compose(plan.custom) : PLACES[plan.place], carried = plan.beats.flatMap((b) => b.acts).filter((a) => ['hold', 'give', 'phone'].includes(a.kind) && a.prop).map((a) => a.prop); this.stage = buildPlace(this.world, def, { props: plan.props, held: carried, used: KEYS.slice(0, plan.people.length), weather: plan.weather }); this.def = def; }
+    const same = this.dressed === JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow', plan.set, plan.season]);
+    this.plan = plan; this.cast = cast; if (!same || !this.stage) { say('세트를 짓는 중'); await new Promise((r) => setTimeout(r, 30)); this.stage?.dispose(); const def = dress(plan.custom ? compose(plan.custom) : PLACES[plan.place], plan.set), carried = plan.beats.flatMap((b) => b.acts).filter((a) => ['hold', 'give', 'phone'].includes(a.kind) && a.prop).map((a) => a.prop); this.stage = buildPlace(this.world, def, { props: plan.props, held: carried, used: KEYS.slice(0, plan.people.length), weather: plan.weather, season: seasonOf(plan, def) }); this.def = def; this.dressed = JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow', plan.set, plan.season]); }
     this.relight(); for (const b of [...Object.values(this.bodies), ...this.crowd]) this.world.remove(b.group); this.bodies = {}; this.crowd = [];
     const want = [...plan.people.map((name) => ({ name, id: cast[name] })), ...crowdFor(plan.place, this.stage.extras.slice(0, plan.crowd ?? 3), Object.values(cast)).map((w) => ({ name: '', ...w }))], used = new Set(); let done = 0;
     for (const w of want) { const kind = `${w.id}${w.mark ? '~' : ''}`, key = [0, 1, 2, 3].map((n) => `${kind}/${n}`).find((k) => !used.has(k)); used.add(key); say(`배우를 부르는 중 ${++done}/${want.length}`); if (!this.pool.has(key)) { await new Promise((r) => setTimeout(r)); this.pool.set(key, await Body.make(w.name, ROSTER.find((r) => r.id === w.id), (n) => say(`배우를 부르는 중 ${done}/${want.length}, ${Math.round(n / 1048576)}MB`), !!w.mark)); } const b = this.pool.get(key); b.name = w.name; w.mark ? this.crowd.push(Object.assign(b, { mark: w.mark })) : (this.bodies[w.name] = b); this.world.add(b.group); }
@@ -53,9 +54,12 @@ export class Film {
       const tone = TONE[b.tone] || TONE.plain, to = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)); at(say - 0.3, () => { const m = this.bodies[b.who]; m.speaking = true; m.cue(b.cue?.say || tone.say, m.away ? null : this.eye(b.who, to, b.tone)); if (!m.hand && !m.away && i % 2 === 0 && ['angry', 'bright', 'happy', 'alive', 'plain'].includes(b.tone) && !m.item) { m.gesture = true; m.take('talk', 0.5); } }); at(say, () => { this.bodies[b.who].actor.say(voice); this.line = b; this.onLine?.(i); });
       at(say - 0.12, () => { for (const p of people) if (p !== b.who && this.bodies[p].group.visible) this.bodies[p].cue(HEAR[b.tone] || HEAR.plain, this.bodies[p].away ? null : this.eye(p, b.who)); }); at(say + voice.secs, () => { const m = this.bodies[b.who]; m.speaking = false; m.cue(b.cue?.after || tone.after, m.away ? null : this.eye(b.who, to, b.tone)); if (m.gesture) { m.gesture = false; this.settle(m); } }); t = say + voice.secs + (STRONG.test(b.line.slice(-3)) ? 0.35 : 0.1);
     });
-    let x = t + 0.6; this.leave = null; for (const a of end) { if (a.kind === 'exit' && a.who) this.leave ||= { at: x, who: a.who }; x += act(a, x, 1); } this.length = Math.max(t + 3.6, x + (this.leave ? 4.2 : 3.4)); ev.sort((a, b) => a.t - b.t); this.cuts = shots.plan(beats, times, this.length, people, (id) => this.stage.things[id] || PROPS[id]?.hand, this.leave); for (const [i, e] of Object.entries(this.plan.edits || {})) if (this.cuts[i]) Object.assign(this.cuts[i], e);
+    let x = t + 0.6; this.leave = null; for (const a of end) { if (a.kind === 'exit' && a.who) this.leave ||= { at: x, who: a.who }; x += act(a, x, 1); } this.length = Math.max(t + 3.6, x + (this.leave ? 4.2 : 3.4)); ev.sort((a, b) => a.t - b.t); this.cuts = this.plan.cuts?.length ? this.lay(this.plan.cuts) : shots.plan(beats, times, this.length, people, (id) => this.stage.things[id] || PROPS[id]?.hand, this.leave); this.view = null;
     this.lateOnes = Object.keys(late);
   }
+  // 감독이 자른 컷은 시각이 아니라 '몇 번째 대사에서 몇 초'로 적어 둔다. 말투나 목소리가 바뀌어 길이가 달라져도 자리가 맞는다
+  freeze() { this.plan.cuts = this.cuts.map(({ at, ...c }) => { let line = -1; this.times.forEach((t, i) => { if (t.at - 0.5 <= at) line = i; }); return { ...c, line, off: +(at - (line < 0 ? 0 : this.times[line].at)).toFixed(2) }; }); }
+  lay(cuts) { const out = cuts.map(({ line, off, ...c }) => ({ ...c, at: Math.max(0, (line < 0 ? 0 : this.times[Math.min(line, this.times.length - 1)].at) + off) })).sort((a, b) => a.at - b.at); out[0].at = 0; return out.filter((c, i) => c.at < this.length - 0.4 && (!i || c.at - out[i - 1].at > 0.15)); }
   /** 눈높이가 아니라 상대의 얼굴을 본다. 망설이거나 숨길 때는 말투 쪽에서 눈을 피한다 */
   glow(on) { const p = this.stage.things.phone?.[0]; if (!p) return; if (!this.shine) { this.shine = new T.Mesh(new T.PlaneGeometry(0.066, 0.138), new T.MeshBasicMaterial({ color: '#cfe8ff' })); this.shine.rotation.x = -Math.PI / 2; } this.stage.group.add(this.shine); this.shine.rotation.z = p.turn || 0; this.shine.position.copy(p.at).setY(p.box.max.y + 0.002); this.shine.visible = on; }
   eye(me, to) { const b = this.bodies[to]; return b && b.group.visible ? b.headAt() : null; }
@@ -80,9 +84,13 @@ export class Film {
   cutAt(t = this.t) { let i = 0; while (this.cuts[i + 1] && this.cuts[i + 1].at <= t + 0.001) i++; return i; }
   /** 지금 순간의 카메라 */
   camera(only = null) {
-    const i = only ?? this.cutAt(), c = this.cuts[i]; if (!this.view || this.view.i !== i || this.view.key !== JSON.stringify([c.type, c.who, c.to, c.adj])) this.view = { i, key: JSON.stringify([c.type, c.who, c.to, c.adj]), v: shots.solve(c, this) }; const end = this.cuts[i + 1]?.at ?? this.length; return shots.moved(this.view.v, c.move, T.MathUtils.clamp((this.t - c.at) / Math.max(1, end - c.at), 0, 1), this.t);
+    const i = only ?? this.cutAt(), c = this.cuts[i]; const key = JSON.stringify([c.type, c.who, c.to, c.adj, c.end, c.lens, c.prop]); if (!this.view || this.view.i !== i || this.view.key !== key) { const last = this.shown?.i === i - 1 ? this.shown.cam : null; this.view = { i, key, v: shots.solve(c, this), e: c.end ? shots.solve({ ...c, adj: c.end }, this) : null, from: c.fx === 'glide' && i ? last || shots.moved(shots.solve(this.cuts[i - 1], this), this.cuts[i - 1].move, 1, this.t) : null }; }
+    const end = this.cuts[i + 1]?.at ?? this.length, k = T.MathUtils.clamp((this.t - c.at) / Math.max(1, end - c.at), 0, 1), { v, e, from } = this.view; let cam = shots.moved(v, e ? 'still' : c.move, k, this.t); if (e) cam = shots.between(cam, shots.moved(e, 'still', k, this.t), T.MathUtils.smootherstep(k, 0, 1)); if (from && this.t - c.at < 1.4) cam = shots.between(from, cam, T.MathUtils.smootherstep((this.t - c.at) / 1.4, 0, 1), true);
+    if (Number.isFinite(c.blur)) cam.blur = c.blur; cam.roll = (c.roll || 0) * Math.PI / 180; this.shown = { i, cam }; return cam;
   }
   get caption() { const i = this.times.findIndex((x) => this.t >= x.at - 0.02 && this.t < x.end + 0.35); return i < 0 ? '' : this.plan.beats[i].line; }
   /** 어둠에서 열리고 어둠으로 닫힌다 */
-  get fade() { return Math.min(1, this.t / 1.1, Math.max(0, (this.length - this.t) / 1.6)); }
+  get fade() { const i = this.cutAt(), c = this.cuts[i], n = this.cuts[i + 1]; return Math.min(1, this.t / 1.1, Math.max(0, (this.length - this.t) / 1.6), c.fx === 'black' && i ? (this.t - c.at) / 0.5 : 1, n?.fx === 'black' ? Math.max(0, n.at - this.t) / 0.5 : 1); }
+  /** 앞 컷의 마지막 그림이 얼마나 남아 있는지 */
+  get mix() { const c = this.cuts[this.cutAt()]; return c.fx === 'mix' ? Math.max(0, 1 - (this.t - c.at) / 0.8) : 0; }
 }

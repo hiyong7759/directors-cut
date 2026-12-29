@@ -2,6 +2,7 @@
 // AI가 있으면 같은 모양의 계획을 더 꼼꼼히 만들어 준다(director.js). 이 파일의 결과는 언제나 찍을 수 있는 계획이다
 import { PLACES } from './place.js';
 import { PROPS, findProps } from './props.js';
+import { guessSeason } from './set.js';
 
 const LINE = /^\s*([^\s:：()#][^:：()]{0,9}?)\s*(\([^)]*\))?\s*[:：]\s*(.+)$/, first = (table, text, otherwise) => { let best = null; for (const [k, words] of table) for (const w of words) { const at = text.search(w); if (at >= 0 && (!best || at < best.at)) best = { k, at }; } return best?.k ?? otherwise; };
 const TIMES = [['dawn', [/새벽|동틀|해 뜰|해돋이/]], ['day', [/이른 아침|한낮|대낮|점심|오전|오후|아침|\b낮\b|낮[,.\s)]|햇살|햇빛/]], ['evening', [/저녁|노을|해 질|해질|퇴근/]], ['night', [/한밤|밤|심야|자정|막차|달빛|야근/]]];
@@ -16,6 +17,12 @@ const ACTS = [['enter', /들어온|들어오|들어선|다가온|다가와|다�
 export function readActs(text, names, by) {
   if (!text) return []; const out = []; for (const part of text.split(/(?<=[.!?다])\s+|,\s*/)) { const who = names.filter((n) => part.includes(n)).sort((a, b) => part.indexOf(a) - part.indexOf(b))[0]; for (const [kind, r] of ACTS) if (r.test(part)) { const prop = findProps(part).find((id) => PROPS[id].hand) || null; if (kind === 'ring') { out.push({ kind, who: null, prop: 'phone' }); break; } out.push({ kind, who: who || by || names[0], prop }); break; } }
   return out;
+}
+
+/** 대본을 장면으로 나눈다. 대사가 나온 뒤에 새 장소나 장면 번호가 나오면 거기서 다음 장면이 시작된다 */
+export function splitScenes(text) {
+  const out = [[]]; let spoke = false; for (const raw of text.split('\n')) { const s = raw.trim(), open = /^(#+\s|S#|씬\s*\d|장면\s*\d|장소\s*[:：])/i.test(s); if (open && spoke) { out.push([]); spoke = false; } if (!open && !/^(제목|시간|날씨|배경|때|곳)\s*[:：]/.test(s) && LINE.test(s)) spoke = true; out.at(-1).push(raw); }
+  const all = out.map((l) => l.join('\n').trim()).filter(Boolean); return all.length ? all : [''];
 }
 
 export function readScript(text) {
@@ -40,5 +47,5 @@ export function makePlan(text, ai = {}) {
   const props = [...new Set([...(Array.isArray(ai.props) ? ai.props : []), ...findProps(all)])].filter((id) => PROPS[id]).slice(0, 8), names = s.people.slice(0, 4);
   const beats = s.beats.filter((b) => names.includes(b.who)).map((b, i) => { const a = ai.beats?.[i] || {}, stage = readActs(b.before, names, b.who), own = readActs(b.note, names, b.who); const acts = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : [...stage, ...own]; return { ...b, acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null }; });
   const end = readActs(s.after, names, beats.at(-1)?.who), entering = beats.flatMap((b, i) => b.acts.filter((a) => a.kind === 'enter' && a.who).map((a) => [a.who, i])), late = Object.fromEntries(entering.reverse().filter(([w, i]) => !beats.slice(0, i).some((b) => b.who === w)));
-  return { title: s.title || ai.title || '', place, custom: ai.custom || null, time, weather, lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late, mood: ai.mood || {} };
+  return { title: s.title || ai.title || '', place, custom: ai.custom || null, set: ai.set || {}, season: ai.season || guessSeason(all) || 'auto', time, weather, lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late, mood: ai.mood || {} };
 }

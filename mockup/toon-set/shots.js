@@ -7,7 +7,10 @@ export const SHOTS = {
   face: { name: '얼굴과 어깨', why: '말하는 사람에게 집중합니다' }, close: { name: '얼굴 크게', why: '작은 표정 변화가 보입니다' }, eyes: { name: '눈 가까이', why: '숨기는 마음이 드러납니다' }, over: { name: '상대 어깨 너머', why: '두 사람의 위치와 표정이 함께 보입니다' },
   low: { name: '올려다보기', why: '강하고 위협적으로 보일 수 있습니다' }, high: { name: '내려다보기', why: '작고 약해 보일 수 있습니다' }, side: { name: '옆얼굴', why: '마주 보지 못하는 마음이 보입니다' }, back: { name: '뒷모습', why: '남겨진 느낌을 줍니다' }, sight: { name: '그 사람의 눈으로', why: '인물이 보는 것을 관객도 봅니다' }, thing: { name: '물건 크게', why: '놓치기 쉬운 물건을 짚어 줍니다' },
 };
-export const MOVES = { still: '가만히', in: '천천히 다가가기', out: '천천히 물러나기', slide: '옆으로 흐르기', rise: '위로 떠오르기', hand: '들고 찍기' };
+export const MOVES = { still: '가만히', in: '천천히 다가가기', out: '천천히 물러나기', slide: '옆으로 흐르기', rise: '위로 떠오르기', down: '위에서 내려오기', around: '둘레를 돌기', lens: '렌즈로 당기기', hand: '들고 찍기' };
+export const LENSES = { wide: '넓게', normal: '보통', tele: '당겨서' }, CUTS = { cut: '바로', mix: '겹치며', black: '어두워졌다가', glide: '카메라가 이어서' };
+/** 두 카메라 사이. 곧게 가면 사람을 뚫을 수 있어 bend면 앞쪽으로 휘어서 간다 */
+export const between = (a, b, k, bend) => { const pos = a.pos.clone().lerp(b.pos, k); if (bend) pos.z += Math.sin(k * Math.PI) * Math.min(0.9, Math.abs(a.pos.x - b.pos.x) * 0.3); return { pos, at: a.at.clone().lerp(b.at, k), fov: a.fov + (b.fov - a.fov) * k, blur: a.blur + (b.blur - a.blur) * k }; };
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), D = Math.PI / 180, flat = (v) => v.setY(0).normalize();
 
 /** 카메라와 얼굴 사이를 가구나 사람이 막는지 */
@@ -38,7 +41,9 @@ export function solve(shot, film) {
   const box = new T.Box3(V(...stage.bounds.min), V(...stage.bounds.max)), aim = ['wide', 'place'].includes(shot.type) ? at : shot.type === 'two' ? at.clone().add(V(0, 0.15, 0)) : H;
   // 막히면 조금씩 돌리고 올려 가며 트인 자리를 찾는다
   if (tryAll) { const start = pos.clone(), sph = new T.Spherical().setFromVector3(start.clone().sub(at)); let good = null; for (const [a, b, r] of [[0, 0, 1], [0.22, 0, 1], [-0.22, 0, 1], [0, -0.14, 1], [0.4, -0.08, 1], [-0.4, -0.08, 1], [0, -0.3, 0.95], [0.6, -0.12, 0.9], [-0.6, -0.12, 0.9], [0, 0, 0.72], [0.85, -0.2, 0.8], [-0.85, -0.2, 0.8]]) { const q = V().setFromSpherical(new T.Spherical(sph.radius * r, T.MathUtils.clamp(sph.phi + b, 0.3, 2.2), sph.theta + a)).add(at); if (shot.type !== 'back' && q.z < me.group.position.z - 0.25) continue; box.clampPoint(q, q); if (!blocked(q, aim, stage, cast, skip)) { good = q; break; } } if (good) pos = good; }
-  box.clampPoint(pos, pos); if (adj.turn || adj.tilt || adj.zoom) { const s = new T.Spherical().setFromVector3(pos.clone().sub(at)); s.theta += adj.turn || 0; s.phi = T.MathUtils.clamp(s.phi + (adj.tilt || 0), 0.25, 2.1); pos.setFromSpherical(s).add(at); box.clampPoint(pos, pos); fov = T.MathUtils.clamp(fov * (adj.zoom || 1), 8, 75); }
+  box.clampPoint(pos, pos); if (!inside) box.set(V(-12, 0.12, -9), V(12, 7, 11)); if (adj.pos) { pos.set(...adj.pos); box.clampPoint(pos, pos); } if (adj.turn || adj.tilt || adj.zoom) { const s = new T.Spherical().setFromVector3(pos.clone().sub(at)); s.theta += adj.turn || 0; s.phi = T.MathUtils.clamp(s.phi + (adj.tilt || 0), 0.25, 2.1); pos.setFromSpherical(s).add(at); box.clampPoint(pos, pos); fov = T.MathUtils.clamp(fov * (adj.zoom || 1), 8, 75); }
+  // 렌즈. 인물 크기는 그대로 두고 카메라를 다가가거나 물려서 배경이 넓거나 좁게 보이게 한다
+  if (shot.lens === 'wide' || shot.lens === 'tele') { const from = pos.distanceTo(at), tiny = Math.tan(fov * D / 2) * from; for (const f of shot.lens === 'wide' ? [0.58] : [2.1, 1.7, 1.4, 1.2]) { const q = box.clampPoint(at.clone().addScaledVector(pos.clone().sub(at), Math.max(f, 0.42 / from)), V()); if (f < 1.3 || !blocked(q, aim, stage, cast, skip)) { pos = q; break; } } fov = T.MathUtils.clamp(2 * Math.atan(tiny / pos.distanceTo(at)) / D, 6, 80); blur *= shot.lens === 'wide' ? 0.4 : 1.5; }
   const track = ['wide', 'place', 'thing', 'back', 'sight'].includes(shot.type) ? null : me; return { pos, at, fov, blur, track, home: track ? me.headAt() : null };
 }
 /** 컷이 시작된 뒤 k(0~1)만큼 지났을 때의 카메라 */
@@ -46,8 +51,9 @@ export function moved(view, move, k, t) {
   const pos = view.pos.clone(), at = view.at.clone(), d = at.clone().sub(pos), e = T.MathUtils.smoothstep(k, 0, 1) * 0.5 + k * 0.5;
   if (view.track) { const now = view.track.headAt(), go = now.sub(view.home); const quiet = go.length() < 0.12 ? 0 : 1; view.lag = (view.lag || V()).lerp(go.multiplyScalar(quiet), 0.12); pos.add(view.lag); at.add(view.lag); }
   if (move === 'in') pos.addScaledVector(d, 0.2 * e); if (move === 'out') pos.addScaledVector(d, -0.22 * e + 0.06); if (move === 'slide') { const s = V(d.z, 0, -d.x).normalize().multiplyScalar(d.length() * 0.2 * (e - 0.5)); pos.add(s); } if (move === 'rise') { pos.y += 1.1 * e; pos.z += 0.5 * e; at.y += 0.35 * e; }
+  let fov = view.fov; if (move === 'down') { pos.y += 1.0 * (1 - e); pos.z += 0.45 * (1 - e); } if (move === 'around') { d.negate().applyAxisAngle(V(0, 1, 0), 0.42 * (e - 0.5)); pos.copy(at).add(d); } if (move === 'lens') fov *= 1 - 0.3 * e;
   if (move === 'hand') { const w = (a, b) => Math.sin(t * a + b) * 0.6 + Math.sin(t * a * 1.7 + b * 2) * 0.4, r = d.length() * 0.0075; pos.add(V(w(1.3, 0) * r, w(1.7, 1) * r, 0)); at.add(V(w(1.1, 2) * r * 1.5, w(1.9, 3) * r * 1.2, 0)); }
-  return { pos, at, fov: view.fov, blur: view.blur };
+  return { pos, at, fov, blur: view.blur };
 }
 
 /** 대사마다 어떤 화면을 언제부터 쓸지 정한다. 감독이나 AI가 정한 화면이 있으면 그것을 따른다 */
