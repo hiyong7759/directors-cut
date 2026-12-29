@@ -1,6 +1,8 @@
 // 배우 목소리. 감독이 방금 쓴 대사도 그 자리에서 배우 목소리로 만든다.
 //   await prepare((받은 바이트, 전체) => ...)      모델을 받아 둔다. 처음 한 번만 약 145MB를 받고 다음부터는 브라우저에 저장된 것을 쓴다
-//   await voiceFor('boss', '나가.', { tone: 'swallow' })   { audio: WAV ArrayBuffer, secs, words, loud } 또는 만들 수 없으면 null
+//   await voiceFor('boss', '나가.', { tone: 'swallow', signal, soon })   { audio: WAV ArrayBuffer, secs, words, loud } 또는 만들 수 없으면 null
+//   await voiceParts('boss', '나가. 당장 나가라고.', { tone }, (part) => ...)   문장이 하나 될 때마다 차례대로 { audio, from, secs, words, loud, i, n }를 주고, 끝나면 voiceFor와 같은 값을 준다
+// 대사는 문장마다 따로 만들어 두므로, 대사를 고치면 고친 문장만 새로 만든다. signal로 그만두고, soon은 먼저 만든다
 // 소리는 틀지 않는다. 돌려준 값은 그대로 actor.say()에 넘길 수 있다
 const NPM = 'https://cdn.jsdelivr.net/npm/', PACK = '@3sln/donki-lle-voice-multi', VER = '0.1.1', TOTAL = 145e6;
 const c = (part, from, to) => Array.from({ length: to - from + 1 }, (_, i) => `${NPM}${PACK}${part}@${VER}/c/00${from + i}.js`);
@@ -25,7 +27,7 @@ export const VOICES = {
 export const TONES = {
   plain: {}, low: { pace: 0.86, gain: 0.7, lead: '… ' }, bright: { pace: 1.05, gain: 1.1, size: 1.02, end: '!' }, truly: { pace: 0.94, gain: 0.82 }, happy: { pace: 1.1, gain: 1.08, size: 1.04, end: '!' }, mask: { pace: 0.96, gain: 0.85, size: 1.02 },
   hold: { pace: 0.82, gain: 0.55, lead: '<breath> ' }, cry: { pace: 0.8, gain: 0.75, size: 1.03, lead: '<breath> ' }, angry: { pace: 1.12, gain: 1.3, size: 1.03, end: '!!' }, swallow: { pace: 0.84, gain: 0.7, size: 0.98 },
-  alive: { pace: 1.08, gain: 1.05, size: 1.04 }, lie: { pace: 1.16, gain: 0.95, size: 1.03 }, doubt: { pace: 0.88, gain: 0.8 }, flutter: { pace: 0.92, gain: 0.65, size: 1.02 },
+  alive: { pace: 1.08, gain: 1.05, size: 1.04 }, lie: { pace: 1.08, gain: 0.95, size: 1.03 }, doubt: { pace: 0.88, gain: 0.8 }, flutter: { pace: 0.92, gain: 0.65, size: 1.02 },
 };
 
 /* ---- 모델 받기와 저장 ---- */
@@ -47,8 +49,8 @@ async function collect(onBytes) {
   for (const u of WASM) { try { const r = await fetch(u); if (r.ok && !/html/.test(r.headers.get('content-type') || '')) { out.wasm = await r.arrayBuffer(); break; } } catch { /* 다음 주소 */ } } if (!out.wasm) throw new Error('목소리 실행 파일을 받지 못했습니다'); return out;
 }
 
-/* ---- 일꾼 ---- */
-let ready = null, call = null; const heard = new Set();
+/* ---- 일꾼. 여유 있는 컴퓨터에서는 둘이 서로 다른 문장을 동시에 만든다 ---- */
+let ready = null; const lanes = [], jobs = [], heard = new Set();
 function worker() {
   return new Promise((ok, no) => {
     const w = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' }), wait = new Map(); let n = 0; const late = setTimeout(() => { w.terminate(); no(new Error('일꾼이 대답하지 않습니다')); }, 15000);
@@ -56,12 +58,19 @@ function worker() {
     w.onmessage = ({ data: { id, out, error } }) => { if (!id) { clearTimeout(late); return ok((kind, args) => new Promise((yes, not) => { wait.set(++n, { ok: yes, no: not }); w.postMessage({ id: n, kind, args }); })); } const p = wait.get(id); wait.delete(id); if (error) p.no(new Error(error)); else p.ok(out); };
   });
 }
+/** 기다리는 일 가운데 급한 것부터 노는 일꾼에게 준다 */
+function pump() {
+  for (const lane of lanes) { if (lane.busy || !jobs.length) continue; const at = Math.max(0, jobs.findIndex((j) => j.soon)), job = jobs.splice(at, 1)[0]; lane.busy = true; job.started = true; lane.go('speak', job.args).then(job.ok, job.no).finally(() => { lane.busy = false; pump(); }); }
+}
 /** 목소리를 낼 준비를 한다. 여러 번 불러도 한 번만 받는다. onBytes(받은 바이트, 전체) */
 export function prepare(onBytes) {
   if (onBytes) heard.add(onBytes);
   return (ready ||= (async () => {
     const files = await collect((a, b) => heard.forEach((f) => f(a, b)));
-    try { const go = await worker(); await go('open', [files]); call = go; } catch (e) { console.warn('목소리를 화면 안에서 만듭니다:', e.message); const eng = await import('./voice-engine.js'); await eng.open(files); call = (_, args) => eng.speak(...args); }
+    try {
+      const go = await worker(); await go('open', [files]); lanes.push({ go }); const roomy = (navigator.hardwareConcurrency || 2) >= 6 && (navigator.deviceMemory || 8) >= 8 && !/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (roomy) worker().then(async (two) => { await two('open', [files]); lanes.push({ go: two }); pump(); }).catch((e) => console.warn('목소리 일꾼을 하나만 씁니다:', e.message));
+    } catch (e) { console.warn('목소리를 화면 안에서 만듭니다:', e.message); const eng = await import('./voice-engine.js'); await eng.open(files); lanes.push({ go: (_, args) => eng.speak(...args) }); }
   })().catch((e) => { ready = null; throw e; }).finally(() => heard.clear()));
 }
 /** 모델이 이미 이 브라우저에 있는지. 없으면 prepare가 약 145MB를 받는다 */
@@ -85,25 +94,43 @@ function spans(x, rate, line) {
   for (const [a, b] of list) { const next = new Map(); for (const [i, { cost, cut }] of best) for (let j = i, sum = 0; j <= words.length; sum += n[j++] || 0) { const v = cost + Math.abs(b - a - sum * one) / one + (j > i && j < words.length && !/[.,?!…]$/.test(words[j - 1]) ? 1.5 : 0); if (!next.has(j) || v < next.get(j).cost) next.set(j, { cost: v, cut: [...cut, j] }); } best = next; }
   const out = []; let i = 0; best.get(words.length).cut.forEach((j, r) => { const [a, b] = list[r]; if (j > i) { let t = a / 100; const each = (b - a) / 100 / n.slice(i, j).reduce((p, q) => p + q, 0); for (; i < j; i++) { const to = t + n[i] * each; out.push({ text: words[i], from: +t.toFixed(3), to: +to.toFixed(3) }); t = to; } } else if (out.length && a / 100 - out[out.length - 1].to < 0.25) out[out.length - 1].to = b / 100; }); return out;
 }
-function wav(x, rate) { const b = new ArrayBuffer(44 + x.length * 2), v = new DataView(b), s = (at, t) => [...t].forEach((ch, i) => v.setUint8(at + i, ch.charCodeAt(0))); s(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, x.length * 2, true); new Int16Array(b, 44).set(Int16Array.from(x, (a) => Math.max(-1, Math.min(1, a)) * 32767)); return b; }
+function wav(x, rate) { const b = new ArrayBuffer(44 + x.length * 2), v = new DataView(b), s = (at, t) => [...t].forEach((ch, i) => v.setUint8(at + i, ch.charCodeAt(0))); s(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, x.length * 2, true); new Int16Array(b, 44).set(x); return b; }
 /** 앞뒤 빈 곳을 자르고 크기를 고르게 맞춘다 */
 function trim(x, rate, gain) {
   const hop = Math.floor(rate / 100), e = level(x, hop), top = Math.max(...e), a = Math.max(0, e.findIndex((v) => v > 0.04 * top) - 6) * hop, b = Math.min(x.length, (e.findLastIndex((v) => v > 0.04 * top) + 13) * hop), y = x.slice(a, b), k = Math.floor(rate * 0.02); for (let i = 0; i < k; i++) { y[i] *= i / k; y[y.length - 1 - i] *= i / k; }
   let peak = 0, s = 0, n = 0; for (const v of y) peak = Math.max(peak, Math.abs(v)); for (const v of y) if (Math.abs(v) > 0.02 * peak) { s += v * v; n++; } const g = Math.min((0.085 * gain) / Math.sqrt(s / n), 0.89 / peak); return y.map((v) => v * g);
 }
 
-const made = new Map();
-/** 배우가 대사를 말한다. before는 대사 앞 지문이다. 같은 배우, 대사, 말투면 늘 같은 소리가 나온다 */
-export function voiceFor(who, line, { tone = 'plain', before = '', seed = 0 } = {}) {
-  const key = [who, tone, before, seed, line].join('|'); if (!made.has(key)) made.set(key, recall(key, () => make(who, line, tone, before, seed)).catch((e) => { made.delete(key); console.error('목소리를 만들지 못했습니다:', e); return null; })); return made.get(key);
+const made = new Map(), stop = () => new DOMException('그만둠', 'AbortError');
+/** 문장마다 나눈다. 너무 짧은 문장은 앞 문장에 붙이고, 긴 문장은 쉼표에서 한 번 더 나눈다. gap은 뒤에 쉬는 시간(초) */
+export function split(line) {
+  const count = (t) => size(t), out = []; for (const s of line.match(/[^.!?…~]+[.!?…~"'”’]*\s*|[.!?…~]+\s*/g) || [line]) { const long = count(s) > 18 && s.includes(',') ? s.match(/[^,]+,?\s*/g) : [s]; let hold = ''; for (const t of long) { hold += t; if (count(hold) >= 7) { out.push(hold); hold = ''; } } if (hold) { if (long.length > 1 && out.length) out[out.length - 1] += hold; else out.push(hold); } }
+  const list = []; for (const t of out) { const last = list[list.length - 1]; if (last !== undefined && (!/[가-힣a-z0-9]/i.test(t) || count(last) < 4 || (count(t) < 3 && count(last) < 12))) list[list.length - 1] = last + t; else list.push(t); }
+  return list.map((t) => t.trim()).filter((t) => /[가-힣a-z0-9]/i.test(t)).map((text) => ({ text, gap: /(…|\.\.\.)["'”’]?$/.test(text) ? 0.42 : /,$/.test(text) ? 0.12 : 0.26 }));
 }
-/** 한 번 만든 대사는 브라우저에 남겨 두고 다시 만들지 않는다. 배우나 말투의 값을 고치면 TAKE를 올린다 */
-const TAKE = 1;
-async function recall(key, run) { const at = `take${TAKE}/${key}`, had = await kept('readonly', (s) => s.get(at)); if (had) return had; const out = await run(); if (out) await kept('readwrite', (s) => s.put(out, at)); return out; }
-async function make(who, line, tone, before, seed) {
-  const v = VOICES[who], m = TONES[tone] || TONES.plain, said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!v || !/[가-힣a-z0-9]/i.test(said)) return null; await prepare();
-  const soft = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|를 지)|크게|고함|외치|외친/.test(before) ? 1.25 : 1, text = (m.lead || '') + readable(said).replace(/[.!]+$/, (e) => (m.end && e.length < 3 ? m.end : e)), hash = [...`${who}${line}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + seed;
-  const high = v.size * (m.size || 1); // 모델에게 너무 느리게 시키면 낱말을 되풀이해서 바닥을 둔다
-  const { sound, rate } = await call('speak', [text, { mix: v.mix, size: high, pace: Math.max(0.74 * high, v.pace * (m.pace || 1)) }, { seed: hash }]), x = trim(sound, rate, (m.gain || 1) * soft), env = level(x, rate / 30), top = Math.max(...env);
-  return { audio: wav(x, rate), secs: +(x.length / rate).toFixed(2), heard: 0, words: spans(x, rate, said), loud: env.map((e) => +(e / top).toFixed(2)) };
+/** 한 번 만든 문장은 브라우저에 남겨 두고 다시 만들지 않는다. 배우나 말투의 값을 고치면 TAKE를 올린다 */
+const TAKE = 2;
+function block(who, text, tone, loudness, first, seed, { signal, soon }) {
+  const key = [who, tone, loudness, first && (TONES[tone]?.lead || '') ? 1 : 0, seed, text].join('|'); let e = made.get(key);
+  if (!e) { e = { need: 0 }; made.set(key, e); e.done = (async () => { const at = `take${TAKE}/${key}`, had = await kept('readonly', (s) => s.get(at)); if (had) return had; await prepare(); if (e.dead) throw stop(); const out = await make(who, text, tone, loudness, first, seed, e); kept('readwrite', (s) => s.put(out, at)); return out; })(); e.done.catch(() => { if (made.get(key) === e) made.delete(key); }); }
+  if (soon) { e.soon = true; if (e.job) e.job.soon = true; } e.need++; if (!signal) return e.done;
+  return new Promise((ok, no) => { const quit = () => { no(stop()); if (--e.need < 1 && !e.job?.started) { e.dead = true; made.delete(key); const i = jobs.indexOf(e.job); if (i >= 0) { jobs.splice(i, 1); e.job.no(stop()); } } }; if (signal.aborted) return quit(); signal.addEventListener('abort', quit, { once: true }); e.done.then(ok, no).finally(() => signal.removeEventListener('abort', quit)); });
+}
+async function make(who, text, tone, loudness, first, seed, e) {
+  const v = VOICES[who], m = TONES[tone] || TONES.plain, words = ((first && m.lead) || '') + readable(text).replace(/[.!]+$/, (x) => (m.end && x.length < 3 ? m.end : x)), hash = [...`${who}${text}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + seed, high = v.size * (m.size || 1); // 모델에게 너무 느리게 시키면 낱말을 되풀이해서 바닥을 둔다
+  const { sound, rate } = await new Promise((ok, no) => { e.job = { args: [words, { mix: v.mix, size: high, pace: Math.max(0.74 * high, v.pace * (m.pace || 1)) }, { seed: hash }], soon: e.soon, ok, no }; jobs.push(e.job); pump(); }), x = trim(sound, rate, (m.gain || 1) * loudness);
+  return { x: Int16Array.from(x, (a) => Math.max(-1, Math.min(1, a)) * 32767), rate, words: spans(x, rate, text), level: level(x, rate / 30) };
+}
+/** 배우가 대사를 말한다. before는 대사 앞 지문이다. 같은 배우, 대사, 말투면 늘 같은 소리가 나온다. 그만두면 AbortError를 낸다 */
+export const voiceFor = (who, line, opt) => voiceParts(who, line, opt);
+export async function voiceParts(who, line, { tone = 'plain', before = '', seed = 0, signal, soon } = {}, onPart) {
+  if (signal?.aborted) throw stop(); const said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!VOICES[who] || !/[가-힣a-z0-9]/i.test(said)) return null; const loudness = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|를 지)|크게|고함|외치|외친/.test(before) ? 1.25 : 1;
+  try {
+    const list = split(said), wait = list.map((p, i) => block(who, p.text, tone, loudness, i === 0, seed, { signal, soon })); wait.forEach((w) => w.catch(() => {})); const done = []; let from = 0; const quick = { angry: 0.45, happy: 0.6, lie: 0.7, alive: 0.6, hold: 1.3, low: 1.3, cry: 1.3 }[tone] || 1;
+    for (let i = 0; i < list.length; i++) { const b = await wait[i], secs = b.x.length / b.rate, top = Math.max(...b.level), part = { audio: wav(b.x, b.rate), from: +from.toFixed(3), secs: +secs.toFixed(3), words: b.words, loud: b.level.map((e) => +(e / top).toFixed(2)), i, n: list.length }; done.push({ ...part, b }); onPart?.(part); from += secs + list[i].gap * quick; }
+    if (done.length === 1) return { audio: done[0].audio, secs: +done[0].secs.toFixed(2), heard: 0, words: done[0].words, loud: done[0].loud };
+    const rate = done[0].b.rate, end = done[done.length - 1], all = new Int16Array(Math.ceil((end.from + end.secs) * rate) + 1); for (const p of done) all.set(p.b.x.subarray(0, all.length - Math.round(p.from * rate)), Math.round(p.from * rate));
+    const top = Math.max(...done.flatMap((p) => p.b.level)), loud = new Array(Math.ceil((end.from + end.secs) * 30)).fill(0); for (const p of done) p.b.level.forEach((v, k) => { const at = Math.round(p.from * 30) + k; if (at < loud.length) loud[at] = +(v / top).toFixed(2); });
+    return { audio: wav(all, rate), secs: +(end.from + end.secs).toFixed(2), heard: 0, words: done.flatMap((p) => p.words.map((w) => ({ text: w.text, from: +(w.from + p.from).toFixed(3), to: +(w.to + p.from).toFixed(3) }))), loud };
+  } catch (e) { if (e.name === 'AbortError') throw e; console.error('목소리를 만들지 못했습니다:', e); return null; }
 }
