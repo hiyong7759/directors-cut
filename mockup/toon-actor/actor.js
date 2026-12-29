@@ -13,8 +13,19 @@ const SHAPES = {
 // 원래 파일의 모양은 좌우가 늘 같이 움직인다. 사람은 한쪽만 올리거나 웃을 때 속마음이 보이므로 반쪽 모양을 따로 만든다
 const HALVES = ['BRW_Surprised', 'BRW_Angry', 'MTH_Fun', 'MTH_Sorrow'];
 // 부위마다 움직이는 빠르기. 눈이 먼저, 눈썹이 다음, 입과 고개가 늦게 따라와야 한 번에 바뀌는 가면처럼 보이지 않는다
-const SPEED = { eye: 13, brow: 8, lip: 7, talk: 22, head: 4.5, gaze: 20, slow: 1.2 };
+const SPEED = { eye: 13, brow: 8, lip: 7, talk: 22, head: 8.5, body: 5.5, gaze: 20, slow: 1.2 };
+// 고개와 몸은 무게가 있어서 천천히 떠나고 천천히 멈춘다. 몸통은 고개보다 늦게 따라온다
+const HEAVY = { yaw: 'head', pitch: 'head', roll: 'head', lean: 'body', shoulder: 'body', hand: 'head', fist: 'head' };
+/** 배우마다 다른 얼굴 손질 */
+export const LOOKS = { man: { chin: 0.009, sheen: 1, bulky: 1 }, woman: { chin: 0.0075, round: 0.0028, face: [1, 0.955, 0.965], body: [1, 1.05, 1.13], back: '#7d5350' } };
 const REST = { yaw: 0, pitch: 0, roll: 0, lean: 0, shoulder: 0, lookX: 0, lookY: 0, blush: 0, tear: 0, shake: 0, wet: 0, fist: 0, hand: 0, breath: 1, blink: 1, dart: 1 };
+
+/** 안쪽 머리만 회색으로 칠해져 있어 다른 사람 머리처럼 보인다. 색이 없는 어두운 부분을 머리 색으로 물들인다 */
+function warm(map, color) {
+  if (map.userData.warm) return map.userData.warm; const s = map.image, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; const g = c.getContext('2d'); g.drawImage(s, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data, t = new T.Color(color).getRGB({}, T.SRGBColorSpace);
+  for (let i = 0; i < a.length; i += 4) { const hi = Math.max(a[i], a[i + 1], a[i + 2]), k = (1 - T.MathUtils.smoothstep((hi - Math.min(a[i], a[i + 1], a[i + 2])) / (hi || 1), 0.04, 0.12)) * (1 - T.MathUtils.smoothstep(hi, 170, 215)); if (!k) continue; ['r', 'g', 'b'].forEach((n, j) => { a[i + j] *= 1 - k + (k * t[n]) / 0.58; }); }
+  g.putImageData(d, 0, 0); const out = new T.CanvasTexture(c); for (const k of ['flipY', 'wrapS', 'wrapT', 'colorSpace', 'channel', 'anisotropy']) out[k] = map[k]; return (map.userData.warm = out);
+}
 
 /** 한글 글자의 모음을 입 모양으로 바꾼다. 입술이 닿는 첫소리(ㅁㅂㅃㅍ)는 앞에 다문 입을 넣는다 */
 const VOWEL = ['a', 'e', 'a', 'e', 'o', 'e', 'o', 'e', 'o', 'a', 'e', 'e', 'o', 'u', 'o', 'e', 'i', 'u', 'u', 'i', 'i'];
@@ -35,13 +46,14 @@ function moved(mesh, name, least = 1e-5) {
 }
 
 /** 원래 비율은 아이처럼 턱이 짧다. 눈 아래를 조금 늘려 어른 배우로 만든다. 눈은 줄이지 않는다. 줄이면 감을 때 안쪽 틈이 보인다 */
-function grow(skins, irises, { chin }) {
+function grow(skins, irises, { chin, round = 0 }) {
   const seen = new Set(), at = irises.map((e) => e.y)[0];
   for (const m of skins) {
     const p = m.geometry.attributes.position; if (seen.has(p)) continue; seen.add(p);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      p.setXYZ(i, x, y - chin * T.MathUtils.smoothstep(at - y, 0.012, 0.075) * (1 - T.MathUtils.smoothstep(at - y, 0.1, 0.13)), z);
+      const d = at - y, jaw = T.MathUtils.smoothstep(d, 0.05, 0.078) * (1 - T.MathUtils.smoothstep(d, 0.1, 0.125)); // 뾰족한 턱끝은 들어 올리고 양옆을 조금 채워 둥글린다
+      p.setXYZ(i, x * (1 + jaw * round * 7), y - chin * T.MathUtils.smoothstep(d, 0.012, 0.075) * (1 - T.MathUtils.smoothstep(d, 0.1, 0.13)) + round * jaw * Math.exp(-((x / 0.012) ** 2)), z);
     }
     p.needsUpdate = true;
   }
@@ -65,23 +77,23 @@ function halve(mesh) {
 
 const paint = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
 const BLUSH = () => paint(128, 128, (g) => {
-  const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(226,104,92,.6)'); r.addColorStop(0.5, 'rgba(232,120,106,.36)'); r.addColorStop(1, 'rgba(240,120,110,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(222,104,92,.5)'); r.addColorStop(0.35, 'rgba(226,110,97,.36)'); r.addColorStop(0.7, 'rgba(232,118,104,.1)'); r.addColorStop(1, 'rgba(240,120,110,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
 });
 const TRAIL = () => paint(64, 512, (g) => {
   const s = g.createLinearGradient(20, 0, 44, 0); s.addColorStop(0, 'rgba(120,160,200,0)'); s.addColorStop(0.3, 'rgba(128,158,196,.8)'); s.addColorStop(0.5, 'rgba(255,255,255,.9)'); s.addColorStop(0.72, 'rgba(160,190,222,.65)'); s.addColorStop(1, 'rgba(120,160,200,0)'); g.fillStyle = s; g.fillRect(20, 0, 24, 512);
 });
 
 export class Actor {
-  static async load(url, onBytes) {
+  static async load(url, onBytes, look) {
     const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
     const res = await fetch(url); if (!res.ok) throw new Error(`배우 파일을 읽지 못했습니다 (${res.status})`);
     const parts = []; let got = 0; const reader = res.body.getReader();
     for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); }
-    const gltf = await loader.parseAsync(await new Blob(parts).arrayBuffer(), ''); return new Actor(gltf.userData.vrm);
+    const gltf = await loader.parseAsync(await new Blob(parts).arrayBuffer(), ''); return new Actor(gltf.userData.vrm, look);
   }
 
-  constructor(vrm, look = { chin: 0.009 }) {
-    this.vrm = vrm; this.root = vrm.scene; this.now = { ...REST }; this.goal = { ...REST }; this.face = {}; this.want = {}; this.talk = {}; this.t = 0; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.seed = 7;
+  constructor(vrm, look = LOOKS.man) {
+    this.vrm = vrm; this.root = vrm.scene; this.now = { ...REST }; this.goal = { ...REST }; this.face = {}; this.want = {}; this.talk = {}; this.t = 0; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.seed = 7; this.speed = {};
     for (const k in SHAPES) this.face[k] = 0;
     VRMUtils.rotateVRM0(vrm); this.root.updateMatrixWorld(true); this.skins = [];
     vrm.scene.traverse((o) => { o.frustumCulled = false; if (!o.morphTargetDictionary) return; o.userData.front = vrm.meta.metaVersion === '0' ? -1 : 1; this.skins.push(o); });
@@ -89,9 +101,26 @@ export class Actor {
     for (let i = 0; i < p.count; i++) if (on[i]) box[p.getX(i) > 0 ? 0 : 1].expandByPoint(v.fromBufferAttribute(p, i)); this.irises = box.map((b) => b.getCenter(new T.Vector3()));
     grow(this.skins, this.irises, look);
     const seen = new Set(); for (const m of this.skins) { if (seen.has(m.geometry)) { m.geometry.morphAttributes.position.length !== m.morphTargetInfluences.length && halveNames(m); continue; } seen.add(m.geometry); halve(m); }
-    this.brows(); this.decals(); this.stance();
+    this.look = look; this.tone(look); this.brows(); this.decals(); this.stance();
     // 파일에 적힌 눈 움직임 폭이 좁아 곁눈질이 안 보인다. 감독이 정한 각도만큼 눈동자가 가게 한다
     const a = vrm.lookAt.applier; for (const k of ['rangeMapHorizontalInner', 'rangeMapHorizontalOuter']) { a[k].inputMaxValue = 40; a[k].outputScale = 13; } for (const k of ['rangeMapVerticalDown', 'rangeMapVerticalUp']) { a[k].inputMaxValue = 30; a[k].outputScale = 11; }
+  }
+
+  /** 원래 재질은 그늘 색이 밝은 색과 같아 얼굴이 납작하고, 얼굴과 목의 색이 다르다. 살과 머리에 부드러운 그늘을 넣고 머리카락 그림자가 얼굴에 지게 한다 */
+  tone({ sheen, back, face = [1, 1, 1], body = face }) {
+    const skin = this.skins.find((m) => /_Face_00_SKIN/.test([].concat(m.material)[0].name)), g = skin.geometry, p = g.attributes.position, n = g.attributes.normal, all = g.index, start = g.drawRange.start, end = g.drawRange.count === Infinity ? all.count : start + g.drawRange.count, key = (i) => `${Math.round(p.getX(i) * 4e4)},${Math.round(p.getY(i) * 4e4)},${Math.round(p.getZ(i) * 4e4)}`;
+    // 얼굴 면의 방향을 이웃끼리 고르게 해서 그늘이 얼룩지지 않게 한다
+    const near = new Map(), used = new Set(); let dir = new Map(); for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)], ks = f.map(key); f.forEach((v, j) => { used.add(v); if (!near.has(ks[j])) { near.set(ks[j], new Set()); dir.set(ks[j], new T.Vector3()); } dir.get(ks[j]).add(new T.Vector3().fromBufferAttribute(n, v)); ks.forEach((k) => near.get(ks[j]).add(k)); }); }
+    for (const v of dir.values()) v.normalize(); for (let k = 0; k < 9; k++) { const next = new Map(); for (const [a, list] of near) { const s = new T.Vector3(); for (const b of list) s.add(dir.get(b)); next.set(a, s.normalize()); } dir = next; }
+    for (const v of used) { const d = dir.get(key(v)); n.setXYZ(v, d.x, d.y, d.z); } n.needsUpdate = true;
+    for (const list of new Set(this.skins.map((m) => m.geometry.morphAttributes.normal).filter(Boolean))) for (const a of list) a.array.fill(0);
+    const gloss = paint(256, 256, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256); c.filter = 'blur(7px)'; c.lineCap = 'round'; c.strokeStyle = '#75675f'; c.lineWidth = 17; c.beginPath(); c.arc(128, 150, 92, Math.PI * 1.13, Math.PI * 1.74); c.stroke(); }); gloss.flipY = false; // 윗머리에 띠처럼 맺히는 윤기
+    this.root.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) {
+      const u = m.uniforms, name = m.name || ''; if (!u?.shadeColorFactor || m.isOutline) { if (m.isOutline) u.outlineColorFactor?.value.set(/HAIR/.test(name) ? '#1a1212' : '#7a4438'); continue; }
+      const kind = /_SKIN/.test(name) ? 'skin' : /HAIR/.test(name) ? 'hair' : /CLOTH/.test(name) ? 'cloth' : null; o.castShadow = !!kind; o.receiveShadow = !!kind; if (!kind) continue;
+      u.shadeMultiplyTexture.value = u.map.value; u.shadeColorFactor.value.set({ skin: /Body/.test(name) ? '#edc6ba' : '#e0a48f', hair: '#8d8088', cloth: '#9a97a6' }[kind]); u.shadingToonyFactor.value = { skin: 0.42, hair: 0.3, cloth: 0.35 }[kind]; u.shadingShiftFactor.value = { skin: 0.12, hair: -0.05, cloth: 0 }[kind];
+      u.parametricRimColorFactor.value.set({ skin: '#3a2a26', hair: '#4a4650', cloth: '#2a2a30' }[kind]); u.parametricRimFresnelPowerFactor.value = 4; u.parametricRimLiftFactor.value = 0; u.rimLightingMixFactor.value = 1; if (kind === 'skin') u.litFactor.value.setRGB(...(/Body/.test(name) ? body : face)); if (kind === 'hair' && back) u.map.value = u.shadeMultiplyTexture.value = warm(u.map.value, back); if (kind === 'hair' && sheen) { u.matcapTexture.value = gloss; u.matcapFactor.value.set('#ffffff'); } m.uniformsNeedUpdate = true;
+    } });
   }
 
   random() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; } // 같은 연기는 다시 틀어도 똑같아야 하므로 정해진 차례로만 뽑는다
@@ -135,7 +164,7 @@ export class Actor {
       m.renderOrder = 3; this.root.parent?.add(m); head.attach(m); return m;
     };
     this.well(skin, ray); this.nose(skin);
-    const blush = BLUSH(); this.blushes = eyes.map((e) => stick(e.x * 1.12, e.y - wide * 0.46, wide * 0.85, wide * 0.46, blush)).filter(Boolean);
+    const blush = BLUSH(); this.blushes = eyes.map((e) => stick(e.x * 1.1, e.y - wide * 0.43, wide * 1.15, wide * 0.5, blush, -Math.sign(e.x) * 0.16)).filter(Boolean);
     this.trails = eyes.map((e) => { const m = stick(e.x * 1.1, e.y - wide * 0.57, 0.011, wide * 0.94, TRAIL()); if (m) { m.material.map = TRAIL(); m.userData.run = { value: 0 }; m.material.onBeforeCompile = (s) => { s.uniforms.run = m.userData.run; s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vDown; void main() { vDown = 1.0 - uv.y;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float run; varying float vDown; void main() {').replace('#include <opaque_fragment>', 'float bead = exp( - pow( ( vDown - run ) * 22.0, 2.0 ) ); diffuseColor.a *= ( 0.62 + 0.9 * bead ) * smoothstep( run + 0.03, run, vDown ) * smoothstep( 0.0, 0.05, vDown ); outgoingLight = mix( outgoingLight, vec3( 1.0 ), bead * 0.4 );\n#include <opaque_fragment>'); }; } return m; }).filter(Boolean);
   }
 
@@ -158,12 +187,24 @@ export class Actor {
     for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (f.some(in1)) pick.push(...f); }
     const map = paint(400, 480, (c) => {
       const Y = 480 * 0.7, soft = (blur, color, draw) => { c.save(); c.filter = `blur(${blur}px)`; c.fillStyle = c.strokeStyle = color; c.lineCap = 'round'; c.beginPath(); draw(); c.restore(); };
-      soft(9, 'rgba(176,104,84,.30)', () => { c.moveTo(188, Y - 215); c.quadraticCurveTo(176, Y - 90, 168, Y - 14); c.lineTo(186, Y + 2); c.quadraticCurveTo(190, Y - 100, 196, Y - 215); c.fill(); }); // 콧대 한쪽 그늘
+      soft(9, 'rgba(186,112,92,.17)', () => { c.moveTo(188, Y - 215); c.quadraticCurveTo(176, Y - 90, 168, Y - 14); c.lineTo(186, Y + 2); c.quadraticCurveTo(190, Y - 100, 196, Y - 215); c.fill(); }); // 콧대 한쪽 그늘
       soft(6, 'rgba(170,92,74,.42)', () => { c.moveTo(166, Y + 12); c.quadraticCurveTo(200, Y + 44, 234, Y + 12); c.quadraticCurveTo(200, Y + 24, 166, Y + 12); c.fill(); }); // 코끝 아래
       soft(1.6, 'rgba(120,58,46,.62)', () => { c.lineWidth = 4; c.moveTo(177, Y + 20); c.quadraticCurveTo(184, Y + 15, 190, Y + 21); c.moveTo(210, Y + 21); c.quadraticCurveTo(216, Y + 15, 223, Y + 20); c.stroke(); }); // 콧구멍 선
-      soft(5, 'rgba(255,255,255,.42)', () => { c.ellipse(204, Y - 14, 7, 9, 0, 0, 7); c.fill(); });
+      soft(5, 'rgba(255,255,255,.3)', () => { c.ellipse(204, Y - 14, 7, 9, 0, 0, 7); c.fill(); });
     });
-    this.lay(skin, pick, { map }, 4, { uv: new T.BufferAttribute(uv, 2) }, 0.0015);
+    this.lay(skin, pick, { map }, 4, { uv: new T.BufferAttribute(uv, 2) }, 0.0015); this.lips(skin);
+  }
+
+  /** 원래 얼굴은 입이 선 하나뿐이다. 입술 빛깔과 아랫입술 밑 그늘을 옅게 넣는다. 살에 붙어 있어 입을 벌리면 같이 벌어진다 */
+  lips(skin) {
+    const g = skin.geometry, p = g.attributes.position, front = Math.sign(this.irises[0].z) || 1, eyeY = this.irises[0].y, all = g.index, start = g.drawRange.start, end = g.drawRange.count === Infinity ? all.count : start + g.drawRange.count, drop = g.morphAttributes.position[skin.morphTargetDictionary.Fcl_MTH_A]; let line = -9;
+    for (let i = start; i < end; i++) { const k = all.getX(i); if (Math.abs(p.getX(k)) < 0.012 && drop.getY(k) < -0.004 && eyeY - p.getY(k) < 0.1 && p.getZ(k) * front > 0.04) line = Math.max(line, p.getY(k)); } if (line < 0) return;
+    const w = 0.07, h = 0.05, uv = new Float32Array(p.count * 2), pick = [], in1 = (k) => Math.abs(uv[k * 2] - 0.5) < 0.6 && Math.abs(uv[k * 2 + 1] - 0.5) < 0.6;
+    for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getZ(i) * front > 0 ? (p.getX(i) * front) / w + 0.5 : 9; uv[i * 2 + 1] = (p.getY(i) - line) / h + 0.5; }
+    for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (f.some(in1)) pick.push(...f); }
+    const map = paint(448, 320, (c) => { const spot = (blur, color, x, y, a, b) => { c.filter = `blur(${blur}px)`; c.fillStyle = color; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
+      spot(6, 'rgba(206,104,92,.34)', 224, 151, 58, 8); spot(7, 'rgba(210,104,94,.40)', 224, 171, 54, 12); spot(5, 'rgba(255,240,234,.32)', 220, 172, 20, 4); spot(8, 'rgba(172,96,78,.26)', 224, 203, 42, 7); });
+    this.lay(skin, pick, { map }, 4, { uv: new T.BufferAttribute(uv, 2) }, 0.001);
   }
 
   stance(fist = 0) {
@@ -177,7 +218,7 @@ export class Actor {
   /** 손을 얼굴이나 몸에 댄다. 불안하면 제 몸을 만지고 북받치면 입을 막는다. 손목 자리를 정하면 팔꿈치는 거꾸로 셈한다 */
   reach(amount, place) {
     const V = (x, y, z) => new T.Vector3(x, y, z), up = this.bone('rightUpperArm'), low = this.bone('rightLowerArm'), hand = this.bone('rightHand'), head = this.bone('head'), chest = this.bone('chest');
-    const P = { mouth: { from: head, at: V(-0.08, -0.06, 0.128), finger: V(0.88, 0.48, -0.12), palm: V(0.15, 0, -1), pole: V(-0.55, -1, 0.25) }, neck: { from: head, at: V(-0.125, -0.03, 0.035), finger: V(0.3, 0.12, -1), palm: V(1, 0.1, 0.25), pole: V(-1, -0.35, 0.35) }, chest: { from: chest, at: V(-0.1, 0.03, 0.135), finger: V(1, 0.3, 0.05), palm: V(0.05, 0, -1), pole: V(-1, -0.8, 0.1) } }[place]; if (!P) return;
+    const B = this.look.bulky, P = { mouth: { from: head, at: B ? V(-0.095, -0.075, 0.13) : V(-0.08, -0.06, 0.128), finger: B ? V(0.97, 0.12, -0.12) : V(0.88, 0.48, -0.12), palm: V(0.15, 0, -1), pole: V(-0.55, -1, 0.25) }, neck: { from: head, at: V(-0.125, -0.03, 0.035), finger: V(0.3, 0.12, -1), palm: V(1, 0.1, 0.25), pole: V(-0.75, -1, -0.15) }, collar: { from: head, at: V(-0.115, -0.1, 0.105), finger: V(0.62, 0.72, -0.25), palm: V(0.5, -0.1, -0.85), pole: V(-0.5, -1, 0) }, chest: { from: chest, at: V(-0.1, B ? 0.12 : 0.08, B ? 0.165 : 0.135), finger: V(1, 0.3, 0.05), palm: V(0.05, 0, -1), pole: V(-1, -0.8, 0.1) } }[place === 'neck' && this.look.bulky ? 'collar' : place]; if (!P) return; // 소매가 두꺼운 옷은 목 뒤로 손을 넣으면 손이 가려진다
     const rest = [up, low, hand].map((b) => b.quaternion.clone()), Q = () => new T.Quaternion(), wq = (b) => b.getWorldQuaternion(Q()), wp = (b) => b.getWorldPosition(V()); [up, low, hand].forEach((b) => b.quaternion.identity()); this.vrm.humanoid.normalizedHumanBonesRoot.updateWorldMatrix(true, true);
     const flip = wq(this.vrm.humanoid.normalizedHumanBonesRoot), side = flip.clone().multiply(wq(P.from).premultiply(flip.clone().invert())).multiply(flip.clone().invert()), turn = (v) => v.clone().applyQuaternion(side);
     const s = wp(up), a = s.distanceTo(wp(low)), b = wp(low).distanceTo(wp(hand)), goal = wp(P.from).add(turn(P.at)), d = goal.clone().sub(s), len = Math.min(d.length(), (a + b) * 0.995); d.normalize();
@@ -188,7 +229,11 @@ export class Actor {
     const want = Q().setFromRotationMatrix(basis(turn(P.finger).normalize(), turn(P.palm)).multiply(basis(f0, p0).invert())); hand.quaternion.copy(parent.clone().invert().multiply(want).multiply(flip));
     // 손목만 비틀면 소매가 꼬이므로 비트는 몫의 절반은 아래팔이 맡는다
     const ax = hand.position.clone().normalize(), q = hand.quaternion, twist = 2 * Math.atan2(V(q.x, q.y, q.z).dot(ax), q.w), half = Q().setFromAxisAngle(ax, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.5); low.quaternion.multiply(half); hand.quaternion.premultiply(half.invert());
-    const e = amount * amount * (3 - 2 * amount); [up, low, hand].forEach((bone, i) => bone.quaternion.copy(rest[i].slerp(bone.quaternion, e)));
+    // 손이 다른 자리로 갈 때는 있던 자리에서부터 이어서 움직인다
+    const e = T.MathUtils.smoothstep(amount, 0, 1); if (this.held && this.held.place !== place) { this.carry = { at: this.t, from: this.held.pose }; } const c = this.carry ? T.MathUtils.smootherstep((this.t - this.carry.at) / 0.75, 0, 1) : 1;
+    if (c < 1) [up, low, hand].forEach((bone, i) => bone.quaternion.copy(this.carry.from[i].clone().slerp(bone.quaternion, c))); else this.carry = null;
+    this.held = { place, pose: [up, low, hand].map((b) => b.quaternion.clone()) }; [up, low, hand].forEach((bone, i) => bone.quaternion.copy(rest[i].slerp(bone.quaternion, e)));
+    const thumb = this.bone('rightThumbProximal') || this.bone('rightThumbMetacarpal'); if (thumb) thumb.rotation.set(0, (this.vrm.meta.metaVersion === '0' ? 1 : -1) * -0.75 * e, 0); // 엄지를 모아야 눈을 찌르지 않는다
   }
 
   /** 지시 하나. 적지 않은 부위는 편한 상태로 돌아간다 */
@@ -200,11 +245,12 @@ export class Actor {
     this.voice = voice; this.spoke = this.t; this.words = [];
     for (const w of voice.words) { const list = mouths(w.text).filter((x) => x.v), one = (w.to - w.from) / list.length; list.forEach((x, i) => this.words.push({ ...x, from: this.t + w.from + i * one, to: this.t + w.from + (i + 1) * one })); }
   }
-  reset() { this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = null; this.t = 0; this.seed = 7; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.fall = 0; }
+  reset() { this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.speed = {}; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = this.held = this.carry = null; this.t = 0; this.seed = 7; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.fall = 0; }
 
   step(dt) {
     const t = (this.t += dt), n = this.now, g = this.goal, go = (from, to, speed) => from + (to - from) * (1 - Math.exp(-dt * speed * (this.quick || 1)));
-    for (const k in g) n[k] = go(n[k], g[k], k.startsWith('look') ? SPEED.gaze : k === 'blush' || k === 'wet' ? SPEED.slow : k === 'shake' || k === 'breath' ? 3 : SPEED.head);
+    for (const k in g) if (HEAVY[k]) { const w = SPEED[HEAVY[k]] * (0.6 + 0.4 * (this.quick || 1)), v = this.speed[k] || 0, far = n[k] - g[k], hold = Math.exp(-w * dt), push = (v + w * far) * dt; n[k] = g[k] + (far + push) * hold; this.speed[k] = (v - w * push) * hold; }
+      else n[k] = go(n[k], g[k], k.startsWith('look') ? SPEED.gaze : k === 'blush' || k === 'wet' ? SPEED.slow : k === 'shake' || k === 'breath' ? 3 : 4.5);
     // 말하는 동안에도 입꼬리의 감정은 남아야 해서, 소리 모양은 감정 모양 위에 얹는다
     const said = t - (this.spoke || 0), v = this.voice, loud = v && said < v.secs ? v.loud[Math.floor(said * 30)] || 0 : 0;
     const word = this.words?.find((w) => t >= w.from && t < w.to), sound = {}; if (word) { const p = (t - word.from) / (word.to - word.from); sound[word.v] = word.lips && p < 0.3 ? 0 : 0.95 * Math.min(1, 0.18 + loud * 0.95) * Math.sin(Math.PI * Math.min(1, 0.25 + p * 0.75)); }
@@ -215,7 +261,7 @@ export class Actor {
     for (const k in this.face) { const s = k.startsWith('brow') ? SPEED.brow : k.startsWith('eye') || k === 'dull' ? SPEED.eye : SPEED.lip; this.face[k] = go(this.face[k], this.want[k] || 0, s); }
 
     if (t > this.nextBlink) { this.blinkAt = t; this.nextBlink = t + (1.6 + this.random() * 3) / Math.max(0.15, n.blink); }
-    const b = t - this.blinkAt, lid = b < 0.07 ? b / 0.07 : b < 0.11 ? 1 : Math.max(0, 1 - (b - 0.11) / 0.13);
+    const b = t - this.blinkAt, lid = b < 0.08 ? T.MathUtils.smoothstep(b, 0, 0.08) : 1 - T.MathUtils.smoothstep(b, 0.11, 0.32); // 감을 때는 빠르고 뜰 때는 느리다
     // 가까이 선 상대를 볼 때는 두 눈을 번갈아 보고 가끔 입을 본다
     if (t > this.nextDart) { this.dart = [(this.dart[0] > 0 ? -1 : 1) * (0.6 + this.random()) * 1.3 * n.dart, (this.random() < 0.22 ? 3 : (this.random() - 0.5) * 1.2) * n.dart]; this.nextDart = t + 0.5 + this.random() * 1.6; }
     this.sx = go(this.sx || 0, this.dart[0], 26); this.sy = go(this.sy || 0, this.dart[1], 26);
@@ -225,19 +271,21 @@ export class Actor {
     this.bone('spine').rotation.set((n.lean * 0.5) * D, 0, wave(0.5, 0.83) * 0.006); this.bone('chest').rotation.set((n.lean * 0.4) * D - breath * deep - this.gasp * 0.035, n.yaw * 0.12 * D, 0);
     this.bone('neck').rotation.set((n.pitch * 0.45) * D + breath * deep * 0.5, n.yaw * 0.4 * D, n.roll * 0.4 * D); this.bone('head').rotation.set((n.pitch * 0.55 + wave(0.7, 1.13) * 0.5 + open * -1.4 + gulp * 3.2 - this.gasp * 1.2) * D, (n.yaw * 0.48 + wave(0.43, 0.9) * 0.7) * D + shiver * 0.004, (n.roll * 0.6 + wave(0.37, 0.71) * 0.4) * D);
     for (const [s, d] of [['left', 1], ['right', -1]]) { const m = this.bone(`${s}Shoulder`); if (m) m.rotation.z = d * (this.vrm.meta.metaVersion === '0' ? -1 : 1) * (n.shoulder * 0.12 + (breath * 0.5 + 0.5) * 0.02 + shiver * 0.01 + this.gasp * 0.05); }
-    this.stance(n.fist); if (n.hand > 0.01) this.reach(n.hand, this.place);
-    this.vrm.lookAt.autoUpdate = false; this.vrm.lookAt.yaw = n.lookX + this.sx; this.vrm.lookAt.pitch = n.lookY + this.sy;
+    this.stance(n.fist); if (n.hand > 0.01) this.reach(n.hand, this.place); else { this.held = this.carry = null; const m = this.bone('rightThumbProximal') || this.bone('rightThumbMetacarpal'); m?.rotation.set(0, 0, 0); }
+    this.vrm.lookAt.autoUpdate = false; // 고개가 도는 동안 눈은 보던 곳에 잠깐 머문다. 같이 돌면 인형 눈처럼 보인다
+    const lag = (k, s) => T.MathUtils.clamp((this.speed[k] || 0) * s, -9, 9); this.vrm.lookAt.yaw = n.lookX + this.sx - lag('yaw', 0.07); const down = (this.vrm.lookAt.pitch = n.lookY + this.sy - lag('pitch', 0.05));
     this.vrm.update(dt);
 
     const w = {}; for (const k in SHAPES) w[k] = this.face[k];
     // 감추려는 표정은 반 초도 안 되게 번쩍 지나간다
     if (this.flash) { const s = t - this.flash.at, on = T.MathUtils.smoothstep(s, 0, 0.07) * (1 - T.MathUtils.smoothstep(s, 0.22, 0.42)); for (const k in SHAPES) w[k] = w[k] * (1 - on) + (this.flash.face[k] || 0) * on; }
-    w.lipPress += gulp * 0.7;
+    // 눈꺼풀은 눈동자를 따라 내려오고 올라간다. 웃음은 한쪽이 조금 더 올라가야 사람 같다
+    w.eyeShut += T.MathUtils.clamp((down - 4) / 30, 0, 0.2) * (1 - w.eyeSmile); w.eyeOpen += T.MathUtils.clamp(-down / 40, 0, 0.3); const grin = w.mouthSmile * 0.16; w.mouthSmile -= grin; w.smileL += grin * 1.5; w.lipPress += gulp * 0.7;
     const smiling = Math.min(1, w.eyeSmile + w.eyeShut); w.eyeShut = Math.min(1, w.eyeShut + lid * (1 - smiling)); w.lipPress += shiver * 0.18 * (1 - open); w.browSad += Math.max(0, shiver) * 0.15; w.mouthSad += Math.max(0, -shiver) * 0.12;
     for (const k of ['a', 'i', 'u', 'e', 'o']) w[k] += this.talk[k]; for (const k of ['lipPress', 'mouthGasp', 'mouthLaugh', 'mouthAngry']) w[k] *= 1 - 0.75 * open; for (const k of ['mouthSmile', 'mouthSad', 'smileL', 'smileR', 'sadL', 'sadR']) w[k] *= 1 - 0.35 * open;
     for (const m of this.skins) for (const k in SHAPES) { const i = m.morphTargetDictionary[`Fcl_${SHAPES[k]}`]; if (i !== undefined) m.morphTargetInfluences[i] = T.MathUtils.clamp(w[k] * (k.startsWith('brow') ? 1.7 : 1), 0, k.startsWith('brow') ? 1.9 : 1); }
     if (this.pool) { this.pool.material.opacity = n.wet; this.pool.visible = n.wet > 0.02; }
-    for (const m of this.blushes) m.material.opacity = n.blush * 0.75;
+    for (const m of this.blushes) m.material.opacity = n.blush * 0.62;
     this.fall = g.tear ? (this.fall || 0) + dt * 0.42 * g.tear : 0; this.trails.forEach((m, i) => { m.userData.run.value = Math.max(0, this.fall - i * 0.3) ; m.visible = m.material.opacity > 0.01 || g.tear > 0; m.material.opacity = g.tear ? 0.95 : Math.max(0, m.material.opacity - dt); });
   }
 }

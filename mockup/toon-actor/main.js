@@ -1,14 +1,14 @@
 import * as T from 'three';
-import { Actor } from './actor.js';
+import { Actor, LOOKS } from './actor.js';
 import { SCENES, Player } from './scenes.js';
+import { studio } from './studio.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view');
 const BYTES = { man: 7690632, woman: 7923964 };
 // 카메라 거리마다 화면에 담는 세로 길이(m)와 바라보는 높이(머리 뼈 기준)
 const SHOTS = { close: { tall: 0.36, up: 0.055, fov: 18 }, bust: { tall: 0.72, up: -0.06, fov: 22 }, full: { tall: 1.85, up: -0.68, fov: 26 } };
 const renderer = new T.WebGLRenderer({ canvas, antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const world = new T.Scene(); world.background = new T.Color('#79828a');
-const sun = new T.DirectionalLight(0xffffff, 1.9); sun.position.set(1, 1.2, 1.6); world.add(sun, new T.AmbientLight(0xffffff, 0.65));
+const world = new T.Scene(), aim = studio(renderer, world);
 const camera = new T.PerspectiveCamera(20, 1, 0.05, 20), cast = {}, lines = {}, clips = {};
 let who = 'man', shot = 'close', scene = SCENES[0], player = null, begun = false, muted = false, audio = null, playing = [], headY = 1.4, last = 0;
 
@@ -49,12 +49,12 @@ async function call(name) {
   const wait = $('loading'); player = null;
   if (!cast[name]) {
     wait.hidden = false; wait.textContent = '배우를 부르는 중';
-    try { lines[name] = await (await fetch(`voices/${name}.json`)).json(); cast[name] = await Actor.load(`actors/${name}.glb`, (n) => { if (who === name) wait.textContent = `배우를 부르는 중 ${Math.min(99, Math.round((n / BYTES[name]) * 100))}%`; }); }
+    try { lines[name] = await (await fetch(`voices/${name}.json`)).json(); cast[name] = await Actor.load(`actors/${name}.glb`, (n) => { if (who === name) wait.textContent = `배우를 부르는 중 ${Math.min(99, Math.round((n / BYTES[name]) * 100))}%`; }, LOOKS[name]); }
     catch (e) { console.error(e); if (who === name) wait.textContent = '배우를 부르지 못했습니다. 새로고침해 주세요.'; return; }
   }
   if (who !== name) return; // 기다리는 사이 다른 배우를 골랐다
   for (const k in cast) world.remove(cast[k].root); world.add(cast[name].root); cast[name].root.updateMatrixWorld(true); cast[name].reset(); cast[name].step(0); cast[name].root.updateMatrixWorld(true);
-  headY = cast[name].vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).y; wait.hidden = true; $('start').hidden = begun; play(scene);
+  headY = cast[name].vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).y; aim(headY); wait.hidden = true; $('start').hidden = begun; play(scene);
 }
 
 for (const s of SCENES) {
