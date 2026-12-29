@@ -24,7 +24,7 @@ ${scriptOf(story.lines)}
 감독이 묻는다. "이 사람, 이 장면에서 어떤 마음인 것 같아요?" 편하게 네 생각을 서너 문장으로 말해 줘. 감독에게 하는 말만 적는다.`;
 }
 export async function prepare(story, who, actor) {
-  const said = (await ask(preparePrompt(story, who, actor))).text.trim().replace(/^["“](.*)["”]$/s, '$1');
+  const said = (await ask('배우의 생각', preparePrompt(story, who, actor))).text.trim().replace(/^["“](.*)["”]$/s, '$1');
   if (!said) throw { code: 'invalid_json' };
   return said;
 }
@@ -59,7 +59,7 @@ export function performPrompt({ story, actor, prep, note, shot, ng }) {
   ].filter(Boolean).join('\n\n');
 }
 export async function perform(turn, signal) {
-  const { text, otherModel } = await ask(performPrompt(turn), signal), d = readJson(text), out = { otherModel };
+  const { text, otherModel } = await ask(turn.ng ? '다시 찍기' : '연기', performPrompt(turn), signal), d = readJson(text), out = { otherModel };
   for (const k of ['속마음', '대사', '행동']) {
     // 배우가 대사를 따옴표로 한 번 더 감싸 오는 일이 있다. 셋 중 하나라도 비면 연기로 치지 않는다
     out[k] = str(d[k]).replace(/^["“](.*)["”]$/s, '$1');

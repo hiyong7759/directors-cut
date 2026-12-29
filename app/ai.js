@@ -1,14 +1,29 @@
 // 게임 안의 AI(작가, 배우)를 부르는 유일한 통로. 보는 사람의 Claude 계정으로 부르므로 API 키가 필요 없다.
 // 나중에 따로 서버를 두게 되면 이 파일만 바꾼다.
+import { costOf } from './budget.js';
+import { charge } from './state.js';
+
 const MODEL = 'claude-haiku-5-5'; // 사용자 결정
 
 const ready = window.claude?.use ? window.claude.use('sample') : Promise.resolve(null);
 
-export async function ask(prompt, signal, onText) {
+// Claude에게 닿기 전에 막힌 것은 돈이 들지 않는다
+const FREE = ['not_granted', 'unavailable', 'rate_limited', 'session_expired', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'invalid_request', 'prompt_too_large'];
+
+// kind는 이 돈을 예산의 어디에 적을지다(budget.js의 KINDS)
+export async function ask(kind, prompt, signal, onText) {
   const sample = await ready;
   if (!sample) throw { code: 'unavailable' };
   // 같은 것을 다시 시키면 새 답이 나와야 하므로 답을 저장해 두고 되풀이하지 않는다
-  const r = await sample(prompt, { model: MODEL, modelTier: 'quick', cache: false, signal, ...(onText && { onText: ({ text }) => onText(text) }) });
+  let r;
+  try {
+    r = await sample(prompt, { model: MODEL, modelTier: 'quick', cache: false, signal, ...(onText && { onText: ({ text }) => onText(text) }) });
+  } catch (e) {
+    // 감독이 중간에 끊어도 그때까지 쓴 돈은 나간다
+    if (!FREE.includes(e?.code)) charge(kind, costOf(prompt, e?.text));
+    throw e;
+  }
+  charge(kind, costOf(prompt, r.text));
   return { text: r.text, otherModel: r.modelApplied !== MODEL };
 }
 
