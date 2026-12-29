@@ -9,21 +9,21 @@ const c = (part, from, to) => Array.from({ length: to - from + 1 }, (_, i) => `$
 const FILES = { 'duration_predictor.onnx': c('', 0, 0), 'text_encoder.onnx': c('', 1, 4), 'vector_estimator.onnx': [...c('', 5, 7), ...c('-2', 0, 5)], 'vocoder.onnx': [...c('-2', 6, 7), ...c('-3', 0, 0)], 'unicode_indexer.bin': c('-3', 2, 2), 'voice.bin': c('-3', 3, 3) };
 const WASM = [new URL('./voice.wasm', import.meta.url).href, `${NPM}onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm`]; // 바깥 주소에서 파일을 못 받는 곳(아티팩트)에 올릴 때는 이 파일을 voice.wasm으로 함께 둔다
 
-/** 배우마다 견본 목소리 열 개(0~4 여자, 5~9 남자)를 섞는 비율, 몸집, 말 빠르기. size가 크면 작은 몸의 높은 목소리, 작으면 큰 몸의 낮은 목소리다 */
+/** 배우마다 견본 목소리 열 개(0~4 여자, 5~9 남자)를 섞는 비율, 몸집, 말 빠르기, 평소 말하는 높이(hz, 두 대사를 재서 정함). size가 크면 작은 몸의 높은 목소리, 작으면 큰 몸의 낮은 목소리다 */
 export const VOICES = {
-  man: { mix: { 8: 0.65, 5: 0.35 }, size: 1.06, pace: 1.02 }, woman: { mix: { 1: 0.75, 0: 0.25 }, size: 1.12, pace: 1.0 },
-  clerk: { mix: { 3: 1 }, size: 1.03, pace: 1.04 }, barista: { mix: { 1: 1 }, size: 1.07, pace: 1.06 },
-  nurse: { mix: { 2: 0.5, 1: 0.5 }, size: 0.99, pace: 1.0 }, schoolgirl: { mix: { 0: 1.2, 2: -0.2 }, size: 1.14, pace: 1.08 },
-  detective: { mix: { 4: 1.1, 3: -0.1 }, size: 0.95, pace: 1.05 }, mother: { mix: { 2: 1.15, 0: -0.15 }, size: 0.97, pace: 0.95 },
-  auntie: { mix: { 0: 0.6, 3: 0.6, 1: -0.2 }, size: 0.93, pace: 1.1 }, grandma: { mix: { 0: 0.75, 2: 0.35, 4: -0.1 }, size: 0.95, pace: 0.8 },
-  passerby: { mix: { 3: 0.65, 0: 0.35 }, size: 1.09, pace: 1.04 }, child: { mix: { 1: 0.8, 3: 0.2 }, size: 1.24, pace: 1.06 },
-  office: { mix: { 5: 1 }, size: 1.0, pace: 1.03 }, boss: { mix: { 6: 1 }, size: 0.95, pace: 0.92 },
-  grandpa: { mix: { 9: 0.6, 5: 0.6, 7: -0.2 }, size: 0.95, pace: 0.8 }, police: { mix: { 7: 1 }, size: 1.03, pace: 1.05 },
-  schoolboy: { mix: { 5: 0.7, 7: 0.5, 9: -0.2 }, size: 1.2, pace: 1.08 }, doctor: { mix: { 9: 1 }, size: 1.02, pace: 0.98 },
-  courier: { mix: { 8: 1.3, 7: -0.3 }, size: 0.95, pace: 1.1 }, heavy: { mix: { 6: 0.4, 9: 0.6 }, size: 0.88, pace: 0.95 },
-  guest: { mix: { 7: 0.5, 8: 0.5 }, size: 1.12, pace: 1.04 },
+  man: { mix: { 8: 0.65, 5: 0.35 }, size: 1.06, pace: 1.02, hz: 134 }, woman: { mix: { 1: 0.75, 0: 0.25 }, size: 1.12, pace: 1.0, hz: 237 },
+  clerk: { mix: { 3: 1 }, size: 1.03, pace: 1.04, hz: 201 }, barista: { mix: { 1: 1 }, size: 1.07, pace: 1.06, hz: 232 },
+  nurse: { mix: { 2: 0.5, 1: 0.5 }, size: 0.99, pace: 1.0, hz: 191 }, schoolgirl: { mix: { 0: 1.2, 2: -0.2 }, size: 1.14, pace: 1.08, hz: 222 },
+  detective: { mix: { 4: 1.1, 3: -0.1 }, size: 0.95, pace: 1.05, hz: 160 }, mother: { mix: { 2: 1.15, 0: -0.15 }, size: 0.97, pace: 0.95, hz: 172 },
+  auntie: { mix: { 0: 0.6, 3: 0.6, 1: -0.2 }, size: 0.93, pace: 1.1, hz: 175 }, grandma: { mix: { 0: 0.75, 2: 0.35, 4: -0.1 }, size: 0.95, pace: 0.8, hz: 181 },
+  passerby: { mix: { 3: 0.65, 0: 0.35 }, size: 1.09, pace: 1.04, hz: 206 }, child: { mix: { 1: 0.8, 3: 0.2 }, size: 1.24, pace: 1.06, hz: 280 },
+  office: { mix: { 5: 1 }, size: 1.0, pace: 1.03, hz: 134 }, boss: { mix: { 6: 1 }, size: 0.95, pace: 0.92, hz: 86 },
+  grandpa: { mix: { 9: 0.6, 5: 0.6, 7: -0.2 }, size: 0.95, pace: 0.8, hz: 103 }, police: { mix: { 7: 1 }, size: 1.03, pace: 1.05, hz: 110 },
+  schoolboy: { mix: { 5: 0.7, 7: 0.5, 9: -0.2 }, size: 1.2, pace: 1.08, hz: 136 }, doctor: { mix: { 9: 1 }, size: 1.02, pace: 0.98, hz: 88 },
+  courier: { mix: { 8: 1.3, 7: -0.3 }, size: 0.95, pace: 1.1, hz: 118 }, heavy: { mix: { 6: 0.4, 9: 0.6 }, size: 0.88, pace: 0.95, hz: 84 },
+  guest: { mix: { 7: 0.5, 8: 0.5 }, size: 1.12, pace: 1.04, hz: 120 },
 };
-/** 말투. 떨림이나 높이를 덧칠하지 않고 빠르기, 세기, 숨, 문장 끝으로만 바꾼다. size는 목이 조이거나 풀리는 만큼만 아주 조금 */
+/** 말투를 모델에게 시키는 값. 빠르기, 세기, 숨, 문장 끝이다. 높낮이와 떨림은 prosody.js의 MELODY가 맡는다. size는 목이 조이거나 풀리는 만큼만 아주 조금 */
 export const TONES = {
   plain: {}, low: { pace: 0.86, gain: 0.7, lead: '… ' }, bright: { pace: 1.05, gain: 1.1, size: 1.02, end: '!' }, truly: { pace: 0.94, gain: 0.82 }, happy: { pace: 1.1, gain: 1.08, size: 1.04, end: '!' }, mask: { pace: 0.96, gain: 0.85, size: 1.02 },
   hold: { pace: 0.82, gain: 0.55, lead: '<breath> ' }, cry: { pace: 0.8, gain: 0.75, size: 1.03, lead: '<breath> ' }, angry: { pace: 1.12, gain: 1.3, size: 1.03, end: '!!' }, swallow: { pace: 0.84, gain: 0.7, size: 0.98 },
@@ -51,9 +51,9 @@ async function collect(onBytes) {
 
 /* ---- 일꾼. 여유 있는 컴퓨터에서는 둘이 서로 다른 문장을 동시에 만든다 ---- */
 let ready = null; const lanes = [], jobs = [], heard = new Set();
-function worker() {
+function worker(file = './voice-worker.js') {
   return new Promise((ok, no) => {
-    const w = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' }), wait = new Map(); let n = 0; const late = setTimeout(() => { w.terminate(); no(new Error('일꾼이 대답하지 않습니다')); }, 15000);
+    const w = new Worker(new URL(file, import.meta.url), { type: 'module' }), wait = new Map(); let n = 0; const late = setTimeout(() => { w.terminate(); no(new Error('일꾼이 대답하지 않습니다')); }, 15000);
     w.onerror = (e) => { clearTimeout(late); const err = new Error(e.message || '일꾼을 부르지 못했습니다'); no(err); for (const p of wait.values()) p.no(err); wait.clear(); };
     w.onmessage = ({ data: { id, out, error } }) => { if (!id) { clearTimeout(late); return ok((kind, args) => new Promise((yes, not) => { wait.set(++n, { ok: yes, no: not }); w.postMessage({ id: n, kind, args }); })); } const p = wait.get(id); wait.delete(id); if (error) p.no(new Error(error)); else p.ok(out); };
   });
@@ -109,17 +109,22 @@ export function split(line) {
   return list.map((t) => t.trim()).filter((t) => /[가-힣a-z0-9]/i.test(t)).map((text) => ({ text, gap: /(…|\.\.\.)["'”’]?$/.test(text) ? 0.42 : /,$/.test(text) ? 0.12 : 0.26 }));
 }
 /** 한 번 만든 문장은 브라우저에 남겨 두고 다시 만들지 않는다. 배우나 말투의 값을 고치면 TAKE를 올린다 */
-const TAKE = 2;
+const TAKE = 3;
 function block(who, text, tone, loudness, first, seed, { signal, soon }) {
   const key = [who, tone, loudness, first && (TONES[tone]?.lead || '') ? 1 : 0, seed, text].join('|'); let e = made.get(key);
   if (!e) { e = { need: 0 }; made.set(key, e); e.done = (async () => { const at = `take${TAKE}/${key}`, had = await kept('readonly', (s) => s.get(at)); if (had) return had; await prepare(); if (e.dead) throw stop(); const out = await make(who, text, tone, loudness, first, seed, e); kept('readwrite', (s) => s.put(out, at)); return out; })(); e.done.catch(() => { if (made.get(key) === e) made.delete(key); }); }
   if (soon) { e.soon = true; if (e.job) e.job.soon = true; } e.need++; if (!signal) return e.done;
   return new Promise((ok, no) => { const quit = () => { no(stop()); if (--e.need < 1 && !e.job?.started) { e.dead = true; made.delete(key); const i = jobs.indexOf(e.job); if (i >= 0) { jobs.splice(i, 1); e.job.no(stop()); } } }; if (signal.aborted) return quit(); signal.addEventListener('abort', quit, { once: true }); e.done.then(ok, no).finally(() => signal.removeEventListener('abort', quit)); });
 }
+/** 힘주는 낱말. 뜻이 센 낱말이 있으면 그것, 없으면 가장 크게 말한 낱말 */
+const WEIGHT = /^(다|전부|모두|절대|당장|진짜|정말|제발|왜|뭐|뭘|누가|누구|언제|어디|어떻게|얼마나|너무|아주|훨씬|한번도|단|또|바로|오직|그만|결코|도대체|대체|더는|이제|못|안|아무도|아무것도|아무렇지도)(?=[,.?!…]|$)/;
+function stressed(words, e) { if (words.length < 2) return -1; const hit = words.findIndex((w) => WEIGHT.test(w.text)); if (hit >= 0) return hit; let best = 0, top = -1; words.forEach((w, i) => { let s = 0, n = 0; for (let k = Math.floor(w.from * 30); k < w.to * 30 && k < e.length; k++) { s += e[k]; n++; } const v = (s / (n || 1)) * (i === words.length - 1 ? 0.85 : 1); if (v > top) { top = v; best = i; } }); return best; }
+let singer = null; const tune = (...args) => (singer ||= worker('./prosody-worker.js').catch(async () => { const { sing } = await import('./prosody.js'); return async (_, a) => sing(...a); })).then((go) => go('sing', args));
 async function make(who, text, tone, loudness, first, seed, e) {
   const v = VOICES[who], m = TONES[tone] || TONES.plain, words = ((first && m.lead) || '') + readable(text).replace(/[.!]+$/, (x) => (m.end && x.length < 3 ? m.end : x)), hash = [...`${who}${text}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + seed, high = v.size * (m.size || 1); // 모델에게 너무 느리게 시키면 낱말을 되풀이해서 바닥을 둔다
   const { sound, rate } = await new Promise((ok, no) => { e.job = { args: [words, { mix: v.mix, size: high, pace: Math.max(0.74 * high, v.pace * (m.pace || 1)) }, { seed: hash }], soon: e.soon, ok, no }; jobs.push(e.job); pump(); }), x = trim(sound, rate, (m.gain || 1) * loudness);
-  return { x: Int16Array.from(x, (a) => Math.max(-1, Math.min(1, a)) * 32767), rate, words: spans(x, rate, text), level: level(x, rate / 30) };
+  const said = spans(x, rate, text), push = stressed(said, level(x, rate / 30)), sung = await tune(x, rate, { tone, base: v.hz, words: said, stress: push, ask: /\?/.test(text), last: !/,$/.test(text), seed: (hash % 1000) + 1 }); let peak = 0; for (const a of sung.x) peak = Math.max(peak, Math.abs(a)); const k = Math.min(1, 0.92 / peak);
+  return { x: Int16Array.from(sung.x, (a) => a * k * 32767), rate, words: sung.words.map((w, i) => (i === push ? { ...w, push: 1 } : w)), level: level(sung.x, rate / 30) };
 }
 /** 배우가 대사를 말한다. before는 대사 앞 지문이다. 같은 배우, 대사, 말투면 늘 같은 소리가 나온다. 그만두면 AbortError를 낸다 */
 export const voiceFor = (who, line, opt) => voiceParts(who, line, opt);
@@ -131,6 +136,6 @@ export async function voiceParts(who, line, { tone = 'plain', before = '', seed 
     if (done.length === 1) return { audio: done[0].audio, secs: +done[0].secs.toFixed(2), heard: 0, words: done[0].words, loud: done[0].loud };
     const rate = done[0].b.rate, end = done[done.length - 1], all = new Int16Array(Math.ceil((end.from + end.secs) * rate) + 1); for (const p of done) all.set(p.b.x.subarray(0, all.length - Math.round(p.from * rate)), Math.round(p.from * rate));
     const top = Math.max(...done.flatMap((p) => p.b.level)), loud = new Array(Math.ceil((end.from + end.secs) * 30)).fill(0); for (const p of done) p.b.level.forEach((v, k) => { const at = Math.round(p.from * 30) + k; if (at < loud.length) loud[at] = +(v / top).toFixed(2); });
-    return { audio: wav(all, rate), secs: +(end.from + end.secs).toFixed(2), heard: 0, words: done.flatMap((p) => p.words.map((w) => ({ text: w.text, from: +(w.from + p.from).toFixed(3), to: +(w.to + p.from).toFixed(3) }))), loud };
+    return { audio: wav(all, rate), secs: +(end.from + end.secs).toFixed(2), heard: 0, words: done.flatMap((p) => p.words.map((w) => ({ ...w, from: +(w.from + p.from).toFixed(3), to: +(w.to + p.from).toFixed(3) }))), loud };
   } catch (e) { if (e.name === 'AbortError') throw e; console.error('목소리를 만들지 못했습니다:', e); return null; }
 }

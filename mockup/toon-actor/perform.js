@@ -69,7 +69,7 @@ export function phrases(line) {
 }
 /** 목소리의 시간표를 낱말마다 나눈다. 목소리가 없으면 읽는 빠르기로 어림한다 */
 function clock(words, voice) {
-  const flat = []; for (const w of voice?.words || []) { const list = w.text.split(/\s+/).filter((x) => /[가-힣a-z0-9]/i.test(x)), sum = list.reduce((a, x) => a + letters(x), 0); let t = w.from; for (const x of list) { const to = t + ((w.to - w.from) * letters(x)) / sum; flat.push({ from: t, to }); t = to; } }
+  const flat = []; for (const w of voice?.words || []) { const list = w.text.split(/\s+/).filter((x) => /[가-힣a-z0-9]/i.test(x)), sum = list.reduce((a, x) => a + letters(x), 0); let t = w.from; for (const x of list) { const to = t + ((w.to - w.from) * letters(x)) / sum; flat.push({ from: t, to, push: w.push }); t = to; } }
   if (flat.length === words.length) return flat; const secs = voice?.secs, total = words.reduce((a, w) => a + letters(w), 0), one = secs ? (secs * 0.92) / total : 0.17; let t = 0.05; return words.map((w) => { const from = t; t += letters(w) * one; const to = t; if (!secs && /[.?!…,]$/.test(w)) t += 0.25; return { from, to }; });
 }
 const loudAt = (voice, a, b) => { if (!voice?.loud) return 0.6; let m = 0; for (let i = Math.floor(a * 30); i <= b * 30; i++) m = Math.max(m, voice.loud[i] || 0); return m; };
@@ -93,8 +93,8 @@ export function improvise({ line, voice, tone = 'plain', seated = false }, choic
   const T = choice?.think || arc.think; add(S, -0.75, { ...pose(T, { pitch: 1 }), gaze: T[2] || (r() < arc.away + 0.25 ? '옆' : '상대'), move: nod(choice?.think?.[3]) });
   parts.forEach((p, i) => {
     const a = time[p.from].from, b = time[p.to].to, n = parts.length, c = choice?.parts?.[i], slot = n === 1 ? 2 : i === 0 ? 0 : i === n - 1 ? 2 : 1, own = c?.look || arc.line[slot], text = p.text, hit = WORDS.find(([re]) => re.test(text)) || [], ask = /\?["'”’]?$/.test(text), trail = /(…|\.\.\.)$/.test(text), shout = /!$/.test(text);
-    // 목소리가 가장 큰 낱말이 힘주는 자리다. 고갯짓과 손짓은 그 순간에 맞춘다
-    let stress = p.from; for (let k = p.from; k <= p.to; k++) if (loudAt(voice, time[k].from, time[k].to) * (c?.stress && words[k].includes(c.stress) ? 3 : 1) > loudAt(voice, time[stress].from, time[stress].to) * (c?.stress && words[stress].includes(c.stress) ? 3 : 1)) stress = k; const peak = time[stress].from + Math.min(0.14, (time[stress].to - time[stress].from) * 0.4);
+    // 목소리가 억양을 올려 힘준 낱말(push), 없으면 가장 큰 낱말이 힘주는 자리다. 고갯짓과 손짓은 그 순간에 맞춘다
+    const weigh = (k) => loudAt(voice, time[k].from, time[k].to) * (time[k].push ? 4 : 1) * (c?.stress && words[k].includes(c.stress) ? 3 : 1); let stress = p.from; for (let k = p.from; k <= p.to; k++) if (weigh(k) > weigh(stress)) stress = k; const peak = time[stress].from + Math.min(0.14, (time[stress].to - time[stress].from) * 0.4);
     const side = i % 2 ? -1 : 1, look = !c && hit[3] ? [hit[3], own[1], own[2]] : own, gaze = look[2] || (ask || i === n - 1 ? '상대' : r() < arc.away ? (r() < 0.5 ? '옆' : '아래') : '상대');
     add(S, a - 0.16, { ...pose(look, { yaw: side * (1.5 + r() * 2.5), roll: side * (1 + r() * 2.5) * (n > 1 ? 1 : 0.5) }), gaze });
     if (gaze !== '상대' && b - a > 0.9 && !trail) add(S, a + (b - a) * 0.62, { gaze: '상대' }); // 딴 데를 보며 말을 꺼내도 끝에는 상대를 확인한다
