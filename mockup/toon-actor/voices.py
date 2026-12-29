@@ -1,66 +1,117 @@
-"""장면마다 대사 목소리를 만든다. 같은 "괜찮아."도 말투가 달라야 해서, 기본 목소리를 뽑은 뒤 높이, 억양 폭, 세기, 떨림, 숨소리를 장면에 맞게 바꾼다.
-말투를 정한 근거는 docs/research/screen-acting-detail.md 에 있다.
-쓰는 법: python voices.py 모델폴더 man|woman (모델은 Supertonic 3. sherpa-onnx, pyworld, soundfile, scipy 필요)"""
-import json, sys, zlib, pathlib
-import numpy as np, pyworld as pw, sherpa_onnx as so, soundfile as sf
-from scipy.signal import butter, sosfilt
+"""장면마다 대사 목소리를 만든다. 소리를 뽑은 뒤 기계로 떨림이나 높이를 덧씌우면 어색해서, 말투를 글로 지시할 수 있는 VoxCPM2를 쓴다(무료, 상업 이용 가능, 맥에서도 돌아간다).
+배우마다 기준 목소리(casting/man.wav, woman.wav)를 하나 두고 그 목소리로만 말하게 한다. 장면마다 새로 만들면 다른 사람처럼 들린다.
+쓰는 법 (pip install voxcpm transformers librosa, ffmpeg 필요)
+  python voices.py cast man 3        기준 목소리 후보를 만든다. 마음에 드는 것을 casting/man.wav 로 옮긴다
+  python voices.py take 1 2 3        두 배우의 모든 대사를 번호(씨앗)마다 한 번씩 읽는다. 상대 말은 첫 번호로만 읽는다. 결과는 takes/ 에 쌓인다
+  python voices.py check             받아쓰기로 발음을 검사하고 길이와 높이를 잰다. takes/check.json 에 남긴다
+  python voices.py keep              PICK에 적은 것(없으면 발음이 맞는 첫 번째)을 voices/ 에 넣고 입 모양 시간표를 만든다"""
+import json, os, pathlib, re, subprocess, sys
+import numpy as np, soundfile as sf, torch
 
-OUT = pathlib.Path(__file__).parent / 'voices'; M = sys.argv[1].rstrip('/') + '/'
-VOICE = {'man': 6, 'woman': 0}  # 배우마다 목소리는 하나로 고정한다. 장면마다 바뀌면 다른 사람처럼 들린다
-
-# 조각마다: 말, 빠르기, 높이(반음), 억양 폭, 세기, 떨림, 숨소리 섞기, 앞의 쉼(초), 들숨(초)
-def p(text, speed=1, up=0, wide=1, loud=1, shake=0, air=0, gap=0, breath=0, crack=0, cut=0, slow=1): return dict(locals())
-LINES = {
-    'truly': ('많이 기다렸지? 미안해.', [p('괜찮아.', .8, 1, 1.25, .8, slow=1.15, air=.15, breath=.25)]),
-    'mask': ('너 진짜 괜찮은 거야?', [p('괜찮아.', .9, 2.2, .8, .8, shake=.15, air=.1, breath=.3)]),
-    'hold': ('너… 울어?', [p('괜찮아.', .8, 1.5, .8, .4, shake=.7, air=.35, breath=.35, cut=.24), p('괜찮아.', .7, 2.6, .9, .55, shake=.8, air=.35, gap=.2, breath=.4, crack=1, slow=1.35)]),
-    'swallow': ('미안, 까먹었어. 화났어?', [p('괜찮아.', .62, -2.5, .45, .8, breath=.5, slow=1.55)]),
-    'flutter': ('오늘 뭔가 달라 보인다.', [p('뭐?', .8, 2, .8, .6, air=.2, breath=.2), p('뭘 그렇게 봐.', .82, 1.8, 1.2, .7, air=.1, gap=.35)]),
-    'lie': ('어제 거기서 너 봤다던데?', [p('아니?', .85, 3, 1.2, .9), p('나 거기 안 갔는데?', 1, 2, .9, .8, shake=.15, gap=.18, breath=.15)]),
-    'doubt': ('어제는 그냥, 집에 있었어.', [p('그래서,', .75, -1, .8, .75), p('어제 어디 있었다고?', .78, -.6, 1.3, .85, gap=.5)]),
-    'alive': ('나 왔어.', [p('살아,', .7, 0, .6, .4, shake=.4, air=.55, breath=.5), p('살아 있었어?', .75, 3, 1.2, .75, shake=.6, air=.25, gap=.5, breath=.4, crack=1, slow=1.25)]),
+HERE = pathlib.Path(__file__).parent; CAST, TAKES, OUT = HERE / 'casting', HERE / 'takes', HERE / 'voices'
+MODEL, LISTENER = os.environ.get('VOICE_MODEL', 'openbmb/VoxCPM2'), os.environ.get('LISTEN_MODEL', 'openai/whisper-large-v3-turbo')  # 미리 받아 둔 폴더가 있으면 그것을 쓴다
+HELLO = '안녕하세요. 오늘 날씨가 참 좋네요. 저는 요즘 저녁마다 동네를 천천히 걷고 있어요.'
+VOICE = {
+    'man': 'Young male actor, 25 years old, handsome gentle mid-range voice, expressive everyday conversation',
+    'woman': 'A Korean woman in her early twenties, soft clear bright voice, gentle, natural everyday conversation, voice actress',
 }
+# 장면: 상대 말, 상대 말투, 내 말, 내 말투, 내 소리 크기
+LINES = {
+    'truly': ('미안, 많이 기다렸지?', 'slightly out of breath, apologetic, casual', '아니야, 괜찮아. 나도 방금 왔어.', 'smiling warmly, relaxed, gentle and fond, speaking to someone they like', .85),
+    'mask': ('너 진짜 괜찮은 거 맞아?', 'worried, quiet, careful', '어, 괜찮아. 진짜로.', 'forcing a bright smile while hurting inside, slightly too quick, voice thin and strained', .8),
+    'hold': ('야… 너 울어?', 'surprised, soft, worried', '아냐, 괜찮아… 괜찮아.', 'holding back tears, voice trembling and breaking, choked up, very quiet', .65),
+    'swallow': ('아 맞다, 까먹었다. 화났어?', 'oops, careless, casual', '아니. 괜찮아.', 'suppressing anger, cold, low, flat, slow, clipped', .8),
+    'flutter': ('너 오늘 좀 달라 보인다?', 'playful, teasing, curious', '뭐가. 뭘 그렇게 빤히 봐.', 'flustered and shy, pretending to be annoyed, mumbling softly', .75),
+    'lie': ('어제 거기서 너 봤다던데?', 'casual but suspicious', '나? 아닌데? 나 어제 집에 있었는데.', 'caught lying, nervous, higher pitch, talking too fast, awkward', .9),
+    'doubt': ('어제? 그냥 집에 있었지.', 'casual, slightly evasive', '아, 그래? 집에… 있었구나.', 'suspicious, slow, knowing, quiet, unconvinced', .8),
+    'alive': ('나 왔어.', 'quiet, tired, gentle', '너… 너 진짜 살아 있었어?', 'overwhelmed with relief, in disbelief, crying, breathless, voice shaking', .85),
+}
+PICK = {}  # 'man-hold': 2 처럼 고른 씨앗을 적는다
+OTHER = {'man': 'woman', 'woman': 'man'}
+letters = lambda s: re.sub('[^가-힣]', '', s)
 
-m = so.OfflineTtsSupertonicModelConfig(duration_predictor=M + 'duration_predictor.onnx', text_encoder=M + 'text_encoder.onnx', vector_estimator=M + 'vector_estimator.onnx', vocoder=M + 'vocoder.onnx', tts_json=M + 'tts.json', unicode_indexer=M + 'unicode_indexer.bin', voice_style=M + 'voice.bin')
-tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=m, num_threads=2))); SR = tts.sample_rate
 
-def band(x, lo, hi): return sosfilt(butter(2, [lo, hi], 'band', fs=SR, output='sos'), x)
-def edges(x, a=.008, b=.02):
-    n, k = int(a * SR), int(b * SR); x = x.copy(); x[:n] *= np.linspace(0, 1, n); x[-k:] *= np.linspace(1, 0, k); return x
-def inhale(secs, rng, hitch=False):
-    """말하기 직전의 들숨. 울 때는 숨이 고르지 않아 두 번에 끊어 들이쉰다"""
-    n = int(secs * SR); t = np.linspace(0, 1, n); e = np.sin(np.pi * t ** 1.6) ** 1.5
-    if hitch: e *= .35 + .65 * (np.sin(2 * np.pi * 2.5 * t - 1) > -.2)
-    e = np.convolve(e, np.hanning(int(.03 * SR)) / np.hanning(int(.03 * SR)).sum(), 'same'); w = rng.standard_normal(n); return .022 * e * (band(w, 900, 2600) + .5 * band(w, 3500, 6500))
+def actor_model():
+    if not hasattr(torch.jit, 'script'): torch.jit.script = lambda f=None, *a, **k: f if f is not None else (lambda g: g)  # 새 torch에서 빠진 기능이라 없으면 모델이 안 열린다
+    from voxcpm import VoxCPM
+    return VoxCPM.from_pretrained(MODEL, load_denoiser=False, optimize=False)
 
-def speak(s, sid, rng):
-    g = so.GenerationConfig(); g.sid = sid; g.speed = s['speed']; g.num_steps = 16; g.extra = {'lang': 'ko'}
-    x = np.array(tts.generate(s['text'], g).samples, dtype=np.float64); loud = np.abs(np.convolve(np.abs(x), np.ones(882) / 882, 'same')); on = np.where(loud > .06 * loud.max())[0]; x = x[max(0, on[0] - 600):on[-1] + 1800]
-    f0, t = pw.harvest(x, SR, f0_floor=60, f0_ceil=500); sp = pw.cheaptrick(x, f0, t, SR); ap = pw.d4c(x, f0, t, SR); k = np.linspace(0, len(f0) - 1, int(len(f0) * s['slow'])).round().astype(int); f0, sp, ap, t = f0[k], sp[k].copy(order='C'), ap[k].copy(order='C'), np.arange(len(k)) * .005; v = f0 > 0; mid = np.median(f0[v]); T = t
-    wob = np.sin(2 * np.pi * 5.6 * T + 1.3 * np.sin(2 * np.pi * 1.7 * T)); f = np.where(v, mid * 2 ** (s['up'] / 12) * (np.maximum(f0, 1) / mid) ** s['wide'] * (1 + .045 * s['shake'] * wob), 0)
-    if s['crack']:  # 울먹이면 목소리가 갈라진다. 뒤쪽 한순간만 높이 튄다
-        a = int(len(f) * .62); f[a:a + 14] *= 1.28; ap[a + 14:a + 20] = 1
-    ap = np.clip(ap + (1 - ap) * s['air'] * np.linspace(.35, 1, ap.shape[1]), 0, 1)
-    y = pw.synthesize(f, sp, ap, SR); y *= 1 + .22 * s['shake'] * np.interp(np.arange(len(y)) / SR, T, wob)
-    if s['cut']: y = y[:int(s['cut'] * SR)]
-    return edges(y * (.075 * s['loud'] / np.sqrt((y ** 2).mean())), b=.05 if s['cut'] else .03)
 
-def line(parts, sid, seed):
-    rng = np.random.default_rng(seed); out, marks, at = [], [], 0
-    def add(x):
-        nonlocal at; out.append(x); at += len(x) / SR
-    for s in parts:
-        if s['gap']: add(np.zeros(int(s['gap'] * SR)))
-        if s['breath']: add(inhale(s['breath'], rng, s['shake'] > .3)); add(np.zeros(int(.05 * SR)))
-        y = speak(s, sid, rng); a = at; add(y); marks.append({'text': s['text'][0] if s['cut'] else s['text'], 'from': round(a, 3), 'to': round(at - .03, 3)})
-    x = np.concatenate(out); return x * min(1, .89 / np.abs(x).max()), marks
+def read(model, path, how, text, seed, like=None):
+    if path.exists(): return
+    path.parent.mkdir(exist_ok=True); torch.manual_seed(seed); x = model.generate(text=f'({how}){text}', reference_wav_path=str(like) if like else None, cfg_value=2.0, inference_timesteps=10)
+    sf.write(path, x, model.tts_model.sample_rate); print(path.name, round(len(x) / model.tts_model.sample_rate, 2), flush=True)
 
-info, who = {}, sys.argv[2]; sid = VOICE[who]
-other = VOICE['woman' if who == 'man' else 'man']
-for k, (heard, parts) in LINES.items():
-    x, marks = line(parts, sid, zlib.crc32(k.encode())); h, _ = line([p(heard, .85, 0, 1, .55)], other, 1); h = band(h, 90, 7000)  # 상대는 화면 밖에 있어 조금 멀리 들린다
-    sf.write(OUT / f'{who}-{k}.mp3', x, SR); sf.write(OUT / f'{who}-{k}-heard.mp3', h, SR)
-    hop = SR // 30; env = [float(np.sqrt((x[i:i + hop] ** 2).mean())) for i in range(0, len(x), hop)]; top = max(env)
-    info[k] = {'secs': round(len(x) / SR, 2), 'heard': round(len(h) / SR, 2), 'words': marks, 'loud': [round(e / top, 2) for e in env]}
-    f, _ = pw.harvest(x, SR, f0_floor=60, f0_ceil=600); print(who, k, info[k]['secs'], info[k]['heard'], 'f0 %.0f' % np.median(f[f > 0]), 'peak %.2f' % np.abs(x).max(), [(w['text'], w['from'], w['to']) for w in marks])
-(OUT / f'{who}.json').write_text(json.dumps(info, ensure_ascii=False))
+
+def take(seeds):
+    model = actor_model()
+    for seed in seeds:
+        for who in VOICE:
+            for k, (heard, tone, line, how, _) in LINES.items():
+                read(model, TAKES / f'{who}-{k}-{seed}.wav', how, line, seed, CAST / f'{who}.wav')
+                if seed == seeds[0]: read(model, TAKES / f'{who}-{k}-heard-{seed}.wav', tone, heard, seed, CAST / f'{OTHER[who]}.wav')
+
+
+def check():
+    import librosa
+    from transformers import WhisperForConditionalGeneration, WhisperProcessor
+    ear, model = WhisperProcessor.from_pretrained(LISTENER), WhisperForConditionalGeneration.from_pretrained(LISTENER, torch_dtype=torch.float32)
+    file = TAKES / 'check.json'; done = json.loads(file.read_text()) if file.exists() else {}
+    for f in sorted(TAKES.glob('*.wav')):
+        if f.stem in done: continue
+        who, k, *rest = f.stem.split('-'); want = LINES[k][0 if rest[0] == 'heard' else 2]; x, _ = librosa.load(f, sr=16000)
+        r = model.generate(ear(x, sampling_rate=16000, return_tensors='pt').input_features, language='ko', task='transcribe', return_timestamps=True, return_token_timestamps=True, max_new_tokens=60)
+        text = ear.batch_decode(r['sequences'], skip_special_tokens=True)[0].strip(); f0, on, _ = librosa.pyin(x, fmin=65, fmax=600, sr=16000); f0 = f0[on]
+        done[f.stem] = {'text': text, 'ok': letters(text) == letters(want), 'secs': round(len(x) / 16000, 2), 'pitch': round(float(np.median(f0))) if len(f0) else 0, 'range': round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 1) if len(f0) else 0}
+        print(f.stem, done[f.stem], flush=True); file.write_text(json.dumps(done, ensure_ascii=False, indent=1))
+
+
+def spans(x, sr, line):
+    """말한 때를 찾는다. 소리가 끊긴 곳으로 나누고, 글자 수에 맞춰 말 덩어리를 나눠 준다. 입 모양이 이 시간을 따라간다"""
+    hop = sr // 100; e = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x), hop)]); loud = np.convolve(e, np.ones(3) / 3, 'same') > .07 * e.max(); runs, start = [], None
+    for i, on in enumerate([*loud, False]):
+        if on and start is None: start = i
+        if not on and start is not None: runs.append([start, i]); start = None
+    joined = [runs[0]]
+    for a, b in runs[1:]:
+        if a - joined[-1][1] < 9: joined[-1][1] = b
+        else: joined.append([a, b])
+    joined = [r for r in joined if r[1] - r[0] > 5]; parts = [p for p in re.findall(r'[^.,?…]+[.,?…]*', line) if letters(p)]
+    total, n, at, i, out = sum(b - a for a, b in joined), len(letters(line)), 0, 0, []
+    ends = np.cumsum([b - a for a, b in joined]) / total * n; cuts = np.cumsum([len(letters(p)) for p in parts])  # 소리 덩어리 끝마다 가장 가까운 글 덩어리 끝에서 끊는다
+    for (a, b), end in zip(joined, ends):
+        j = len(parts) if end >= n - .01 else max(i, int(np.argmin(abs(cuts - end))) + 1)
+        if j > i: out.append({'text': ''.join(parts[i:j]).strip(), 'from': round(a / 100, 3), 'to': round(b / 100, 3)}); i = j
+        elif out: out[-1]['to'] = round(b / 100, 3)
+    return out
+
+
+def trim(f, level, far=False):
+    x, sr = sf.read(f); hop = sr // 100; e = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x), hop)]); on = np.where(e > .04 * e.max())[0]
+    x = x[max(0, on[0] - 12) * hop:(on[-1] + 12) * hop].copy(); k = int(.02 * sr); x[:k] *= np.linspace(0, 1, k); x[-k:] *= np.linspace(1, 0, k)
+    if far: x = np.fft.irfft(np.fft.rfft(x) * (np.fft.rfftfreq(len(x), 1 / sr) < 6500), len(x))  # 상대는 화면 밖에 있어 조금 멀리 들린다
+    x *= .085 * level / np.sqrt((x[np.abs(x) > .02 * np.abs(x).max()] ** 2).mean()); return x * min(1, .89 / np.abs(x).max()), sr
+
+
+def keep():
+    done = json.loads((TAKES / 'check.json').read_text())
+    def best(name):
+        if name in PICK: return PICK[name]
+        seeds = sorted(int(k.rsplit('-', 1)[1]) for k in done if k.rsplit('-', 1)[0] == name); return next((s for s in seeds if done[f'{name}-{s}']['ok']), seeds[0])
+    for who in VOICE:
+        info = {}
+        for k, (_, _, line, _, level) in LINES.items():
+            for name, lev, far in ((f'{who}-{k}', level, False), (f'{who}-{k}-heard', .6, True)):
+                x, sr = trim(TAKES / f'{name}-{best(name)}.wav', lev, far); tmp = TAKES / 'tmp.wav.part'; sf.write(tmp, x, sr, format='WAV'); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'wav', '-i', tmp, '-ar', '44100', '-b:a', '96k', OUT / f'{name}.mp3'], check=True); tmp.unlink()
+                if far: info[k]['heard'] = round(len(x) / sr, 2); continue
+                hop = sr // 30; env = [float(np.sqrt((x[i:i + hop] ** 2).mean())) for i in range(0, len(x), hop)]; info[k] = {'secs': round(len(x) / sr, 2), 'heard': 0, 'words': spans(x, sr, line), 'loud': [round(e / max(env), 2) for e in env]}
+            print(who, k, best(f'{who}-{k}'), info[k]['secs'], info[k]['heard'], info[k]['words'])
+        (OUT / f'{who}.json').write_text(json.dumps(info, ensure_ascii=False))
+
+
+what, *rest = sys.argv[1:]
+if what == 'cast':
+    model = actor_model()
+    for s in range(1, int(rest[1]) + 1): read(model, CAST / f'{rest[0]}-{s}.wav', VOICE[rest[0]], HELLO, s)
+elif what == 'take': take([int(s) for s in rest])
+else: {'check': check, 'keep': keep}[what]()

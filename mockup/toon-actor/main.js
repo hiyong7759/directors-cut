@@ -59,7 +59,7 @@ async function call(name) {
 
 for (const s of SCENES) {
   const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('strong'), note = document.createElement('span');
-  name.textContent = /괜찮아\.$/.test(s.line) ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); b.onclick = async () => { await begin(); play(s); }; li.append(b); $(/괜찮아\.$/.test(s.line) ? 'same' : 'more').append(li);
+  name.textContent = s.same ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); b.onclick = async () => { await begin(); play(s); }; li.append(b); $(s.same ? 'same' : 'more').append(li);
 }
 $('actors').onclick = (e) => e.target.dataset.actor && call(e.target.dataset.actor);
 $('shots').onclick = (e) => { if (!e.target.dataset.shot) return; shot = e.target.dataset.shot; for (const b of $('shots').children) b.setAttribute('aria-pressed', b === e.target); };
