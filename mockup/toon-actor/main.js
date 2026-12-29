@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Actor, LOOKS } from './actor.js';
-import { SCENES, Player } from './scenes.js';
+import { SCENES, Player, selfDirected } from './scenes.js';
 import { studio } from './studio.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view');
@@ -57,11 +57,14 @@ async function call(name) {
   headY = cast[name].vrm.humanoid.getRawBoneNode('head').getWorldPosition(new T.Vector3()).y; aim(headY); wait.hidden = true; $('start').hidden = begun; play(scene);
 }
 
-for (const s of SCENES) {
+function list(s, to) {
   const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('strong'), note = document.createElement('span');
-  name.textContent = s.same ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); b.onclick = async () => { await begin(); play(s); }; li.append(b); $(s.same ? 'same' : 'more').append(li);
+  name.textContent = s.same ? `“괜찮아.” ${s.name}` : s.name; note.textContent = s.note; b.dataset.scene = s.id; b.append(name, note); $(to).append(li); li.append(b);
+  b.onclick = async () => { await begin(); if (s.who && s.who !== who) { scene = s; await call(s.who); } else play(s); }; // 배우 AI의 장면은 배역이 정해져 있어 그 배우로 바꾼다
 }
-$('actors').onclick = (e) => e.target.dataset.actor && call(e.target.dataset.actor);
+for (const s of SCENES) list(s, s.same ? 'same' : 'more');
+selfDirected().then((all) => all.forEach((s) => list(s, 'self'))).catch((e) => { console.error(e); $('self').textContent = '연기 지시를 읽지 못했습니다. 새로고침해 주세요.'; });
+$('actors').onclick = (e) => { const a = e.target.dataset.actor; if (!a) return; if (scene.who && scene.who !== a) scene = SCENES[0]; call(a); };
 $('shots').onclick = (e) => { if (!e.target.dataset.shot) return; shot = e.target.dataset.shot; for (const b of $('shots').children) b.setAttribute('aria-pressed', b === e.target); };
 $('again').onclick = $('start').onclick = async () => { await begin(); play(scene); };
 $('sound').onclick = () => { muted = !muted; if (muted) hush(); $('sound').setAttribute('aria-pressed', !muted); $('sound').textContent = muted ? '소리 꺼짐' : '소리 켜짐'; };
