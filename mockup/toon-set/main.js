@@ -35,13 +35,13 @@ async function shoot(plan, { from = 0, keep = false, chain = false } = {}) {
 // ── 준비하는 사람들 ──
 // 대사마다 화면, 연기, 목소리를 만들어 두고, 앞 대사를 보여 주는 동안 뒤 대사를 만든다
 const crew = new Crew({
-  asks: () => S.canAsk && S.asked, talks: () => S.voice === 'on', actor: (b) => S.cast[b.who], here: () => [S.n, film.times?.length && S.plan === S.scenes[S.n] ? Math.max(0, film.times.findIndex((x) => x.end > film.t)) : 0],
+  asks: () => S.canAsk && S.asked, talks: () => S.voice === 'on', actor: (p, b) => (p.cast || S.cast)[b.who], here: () => [S.n, film.times?.length && S.plan === S.scenes[S.n] ? Math.max(0, film.times.findIndex((x) => x.end > film.t)) : 0],
   direct: async (p, list, signal) => { const beats = list.map((i) => p.beats[i]); return (await ai.shotsFor(p, list, signal)).map((a, n) => a && direct(beats[n], a, p.people)); },
-  act: (p, i, signal) => ai.act(p, i, ROSTER.find((r) => r.id === S.cast[p.beats[i].who]), signal),
-  voice: (p, i, signal) => { sound ||= new Sound(); return speakLine(p.beats[i], S.cast[p.beats[i].who], sound.ctx, signal); },
+  act: (p, i, signal) => ai.act(p, i, ROSTER.find((r) => r.id === p.cast[p.beats[i].who]), signal),
+  voice: (p, i, signal) => { sound ||= new Sound(); return speakLine(p.beats[i], p.cast[p.beats[i].who], sound.ctx, signal); },
   failed: (e, kind) => say(`${ai.whyFailed(e, kind === 'act' ? '배우' : '조감독')} 나머지는 대본의 낱말만 보고 찍습니다.`, true),
   ready(p, old, got) { const b = p.beats.find((x) => x.id === old.id); if (!b) return; if (b.plain) delete got.tone; // 이미 시작한 대사는 지금 보여 주는 대로 두고, 다음에 볼 때 바꾼다
-    const i = p.beats.indexOf(b); if (got.choice) { b.choice = got.choice; b.think = got.think; b.acted = got.acted; if (p === S.plan && film.stage && !S.busy) film.swap(i); return; } if (p === S.plan && S.playing && film.times[i] && film.t >= (i ? film.times[i].start : 0.4) + 0.02 && film.held !== i) return void (b.next = { ...b.next, ...got }); Object.assign(b, got); if (p === S.plan && film.stage && !S.busy) { film.grow(); lane(); if (!S.playing) draw(false); } },
+    const i = p.beats.indexOf(b); if (got.choice) { b.choice = got.choice; b.think = got.think; b.acted = got.acted; if (p === S.plan && film.stage && !S.busy) film.swap(i); return; } if (p === S.plan && S.playing && film.times[i] && film.t >= Math.max(i ? film.times[i].start : 0.4, got.voice || got.mute ? film.times[i].at - 0.8 : 0) + 0.02 && film.held !== i) return void (b.next = { ...b.next, ...got }); Object.assign(b, got); if (p === S.plan && film.stage && !S.busy) { film.grow(); lane(); if (!S.playing) draw(false); } },
   state() { if (S.plan) for (const [n, x] of [...$('lines').children].entries()) x.classList.toggle('todo', !!S.plan.beats[n] && crew.blocked(S.plan, n)); const left = S.scenes.reduce((n, p) => n + p.beats.filter((_, i) => crew.blocked(p, i)).length, 0); $('work').textContent = left ? `준비 중인 대사 ${left}` : ''; },
 });
 film.blocked = (i, part) => !!S.plan && crew.blocked(S.plan, i, part);
@@ -70,8 +70,8 @@ function dress(p) {
 async function castAll() { for (const p of S.scenes) { await p.prep; if (!S.scenes.includes(p)) return; S.cast = casting(p); p.cast ||= S.cast; reel(); crew.kick(); } }
 async function byScript() {
   const parts = splitScenes(S.text).filter((t) => readScript(t).beats.length); if (!parts.length) return say('대사를 "이름: 할 말" 모양으로 한 줄 이상 써 주세요.', true); say(''); pause(); crew.stop(); crew.off = {}; S.asked = true;
-  S.scenes = []; for (const t of parts) S.scenes.push(makePlan(t, {}, S.scenes.at(-1))); S.name = readScript(parts[0]).title; S.n = 0; S.picked = null; S.cast = {}; S.shot = S.text; S.scenes.forEach(dress); crew.go(S.scenes); if (parts.some((t) => readScript(t).people.length > 4)) say('한 장면에는 네 사람까지 나옵니다. 앞의 네 사람만 찍었습니다.', true);
-  const first = S.scenes[0]; if (first.prep) { S.busy = true; panel(); wait('조감독이 세트를 정하는 중'); await first.prep; S.busy = false; } if (S.scenes[0] !== first) return; S.name ||= first.title; if (await shoot(first)) { castAll(); play(0); }
+  S.scenes = []; for (const t of parts) S.scenes.push(makePlan(t, {}, S.scenes.at(-1))); S.name = readScript(parts[0]).title; S.n = 0; S.picked = null; S.cast = {}; S.shot = S.text; S.scenes.forEach(dress); for (const p of S.scenes) if (!p.prep) S.cast = p.cast = casting(p); else break; crew.go(S.scenes); if (parts.some((t) => readScript(t).people.length > 4)) say('한 장면에는 네 사람까지 나옵니다. 앞의 네 사람만 찍었습니다.', true);
+  const first = S.scenes[0]; if (first.prep) { S.busy = true; panel(); wait('조감독이 세트를 정하는 중'); await first.prep; S.busy = false; } if (S.scenes[0] !== first) return; S.name ||= first.title; if (await shoot(first, { keep: true })) { castAll(); play(0); }
 }
 /** 고친 대사만 다시 찍는다. 아직 안 나온 대사를 고쳤으면 재생을 멈추지 않고 이어 간다 */
 async function fixScript() {

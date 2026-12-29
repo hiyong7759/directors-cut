@@ -32,7 +32,7 @@ export class Crew {
   constructor(jobs) { Object.assign(this, jobs); this.scenes = []; this.busy = new Set(); this.off = {}; }
   /** 대사마다 필요한 일. key가 달라지면 다시 해야 한다 */
   need(plan, i) {
-    const b = { ...plan.beats[i], ...plan.beats[i].next }, prev = plan.beats[i - 1], said = [b.who, b.line, b.note, b.before, prev?.line].join('|'), act = `${said}|${this.actor(b)}`, voice = `${this.actor(b)}|${b.tone}|${b.line}|${b.note}|${b.before}`;
+    const b = { ...plan.beats[i], ...plan.beats[i].next }, prev = plan.beats[i - 1], said = [b.who, b.line, b.note, b.before, prev?.line].join('|'), act = `${said}|${this.actor(plan, b)}`, voice = `${this.actor(plan, b)}|${b.tone}|${b.line}|${b.note}|${b.before}`;
     return { direct: this.asks() && !this.off.direct && !b.directed, act: this.asks() && !this.off.act && !b.plain && b.acted !== act && act, voice: this.talks() && !this.off.voice && b.voice?.key !== voice && b.mute !== voice && voice };
   }
   /** 이 대사로 넘어가도 되는지. 동작은 대사 앞에서 시작하므로 먼저 있어야 하고, 연기와 목소리는 입을 열기 직전까지만 오면 된다 */
@@ -52,7 +52,7 @@ export class Crew {
     for (const [p, i] of this.line()) {
       const b = p.beats[i], n = this.need(p, i);
       if (n.direct) { if (!this.has('direct', b.id) && this.count('direct') < 3) { const list = []; for (let j = i; j < p.beats.length && list.length < (this.count('direct') || i ? 4 : 2); j++) if (this.need(p, j).direct && !this.has('direct', p.beats[j].id)) list.push(j); this.run('direct', p, list, (s) => this.direct(p, list, s)); } }
-      if (n.act && !this.has('act', b.id) && this.count('act') < 4) this.run('act', p, [i], (s) => this.act(p, i, s), n.act);
+      if (n.act && p.cast && !this.has('act', b.id) && this.count('act') < 4) this.run('act', p, [i], (s) => this.act(p, i, s), n.act);
       if (n.voice && !n.direct && p.cast && !this.has('voice', b.id) && this.count('voice') < 1) this.run('voice', p, [i], (s) => this.voice(p, i, s), n.voice);
     }
     this.state?.();
