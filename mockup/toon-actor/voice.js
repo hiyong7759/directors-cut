@@ -27,7 +27,7 @@ export const VOICES = {
 export const TONES = {
   plain: {}, low: { pace: 0.86, gain: 0.7, lead: '… ' }, bright: { pace: 1.05, gain: 1.1, size: 1.02, end: '!' }, truly: { pace: 0.94, gain: 0.82 }, happy: { pace: 1.1, gain: 1.08, size: 1.04, end: '!' }, mask: { pace: 0.96, gain: 0.85, size: 1.02 },
   hold: { pace: 0.82, gain: 0.55, lead: '<breath> ' }, cry: { pace: 0.8, gain: 0.75, size: 1.03, lead: '<breath> ' }, angry: { pace: 1.12, gain: 1.3, size: 1.03, end: '!!' }, swallow: { pace: 0.84, gain: 0.7, size: 0.98 },
-  alive: { pace: 1.08, gain: 1.05, size: 1.04 }, lie: { pace: 1.16, gain: 0.95, size: 1.03 }, doubt: { pace: 0.88, gain: 0.8 }, flutter: { pace: 0.92, gain: 0.65, size: 1.02 },
+  alive: { pace: 1.08, gain: 1.05, size: 1.04 }, lie: { pace: 1.08, gain: 0.95, size: 1.03 }, doubt: { pace: 0.88, gain: 0.8 }, flutter: { pace: 0.92, gain: 0.65, size: 1.02 },
 };
 
 /* ---- 모델 받기와 저장 ---- */
