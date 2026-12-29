@@ -17,7 +17,7 @@ const SPEED = { eye: 13, brow: 8, lip: 7, talk: 22, head: 8.5, body: 5.5, gaze: 
 // 고개와 몸은 무게가 있어서 천천히 떠나고 천천히 멈춘다. 몸통은 고개보다 늦게 따라온다
 const HEAVY = { yaw: 'head', pitch: 'head', roll: 'head', lean: 'body', shoulder: 'body', hand: 'head', fist: 'head' };
 /** 배우마다 다른 얼굴 손질 */
-export const LOOKS = { man: { chin: 0.009, sheen: 1, bulky: 1 }, woman: { chin: 0.0075, round: 0.0028, face: [1, 0.955, 0.965], body: [1, 1.05, 1.13], back: '#7d5350' } };
+export const LOOKS = { man: { chin: 0.009, eye: 0.95, mouth: [1.24, 1.2], nose: 1.8, sheen: 1, bulky: 1 }, woman: { chin: 0.0075, round: 0.0028, eye: 0.91, mouth: [1.3, 1.22], nose: 1.8, face: [1, 0.955, 0.965], body: [1, 1.05, 1.13], back: '#7d5350' } };
 const REST = { yaw: 0, pitch: 0, roll: 0, lean: 0, shoulder: 0, lookX: 0, lookY: 0, blush: 0, tear: 0, shake: 0, wet: 0, fist: 0, hand: 0, breath: 1, blink: 1, dart: 1 };
 
 /** 안쪽 머리만 회색으로 칠해져 있어 다른 사람 머리처럼 보인다. 색이 없는 어두운 부분을 머리 색으로 물들인다 */
@@ -56,6 +56,29 @@ function grow(skins, irises, { chin, round = 0 }) {
       p.setXYZ(i, x * (1 + jaw * round * 7), y - chin * T.MathUtils.smoothstep(d, 0.012, 0.075) * (1 - T.MathUtils.smoothstep(d, 0.1, 0.13)) + round * jaw * Math.exp(-((x / 0.012) ** 2)), z);
     }
     p.needsUpdate = true;
+  }
+}
+
+/** 다문 입술 선의 높이. 입을 벌릴 때 아래로 내려가는 점 가운데 가장 위에 있다 */
+function lipLine(skin, eyeY, front) {
+  const g = skin.geometry, p = g.attributes.position, drop = g.morphAttributes.position[skin.morphTargetDictionary.Fcl_MTH_A], end = g.drawRange.count === Infinity ? g.index.count : g.drawRange.start + g.drawRange.count; let line = -9;
+  for (let i = g.drawRange.start; i < end; i++) { const k = g.index.getX(i); if (Math.abs(p.getX(k)) < 0.012 && drop.getY(k) < -0.004 && eyeY - p.getY(k) < 0.1 && p.getZ(k) * front > 0.04) line = Math.max(line, p.getY(k)); }
+  return line;
+}
+
+/** 눈에 비해 코와 입이 작아서 비율을 맞춘다. 표정 모양에도 똑같이 적용해야 눈을 감거나 입을 벌릴 때 틈이 안 생긴다 */
+function balance(skins, irises, { eye, mouth, nose }) {
+  const skin = skins.find((m) => /_Face_00_SKIN/.test([].concat(m.material)[0].name)), front = Math.sign(irises[0].z) || 1, eyeY = irises[0].y, line = lipLine(skin, eyeY, front), S = T.MathUtils.smoothstep, tip = eyeY - (eyeY - line) * 0.63;
+  const move = (x, y, z) => {
+    const f = z * front > 0 ? 1 : 0; let X = x, Y = y, Z = z;
+    for (const e of irises) { const w = (1 - S(Math.hypot(x - e.x, (y - e.y) * 1.25), 0.027, 0.046)) * S(x * Math.sign(e.x), 0.002, 0.012) * f; X += (x - e.x) * (eye - 1) * w; Y += (y - e.y) * (eye - 1) * w; }
+    const m = (1 - S(Math.hypot(x, (y - line) * 1.35), 0.014, 0.046)) * f; X += x * (mouth[0] - 1) * m; Y += (y - line) * (mouth[1] - 1) * m;
+    const n = Math.exp(-((x / 0.0075) ** 2) - ((y - tip) / (y > tip ? 0.017 : 0.006)) ** 2) * f; Z += front * (nose - 1) * 0.005 * n; return [X, Y, Z];
+  };
+  const seen = new Set(); for (const s of skins) {
+    const g = s.geometry, p = g.attributes.position; if (seen.has(p)) continue; seen.add(p); const base = p.array.slice(), at = (i) => [base[i * 3], base[i * 3 + 1], base[i * 3 + 2]], to = Array.from({ length: p.count }, (_, i) => move(...at(i)));
+    for (const d of g.morphAttributes.position) { if (seen.has(d)) continue; seen.add(d); for (let i = 0; i < p.count; i++) { const dx = d.getX(i), dy = d.getY(i), dz = d.getZ(i); if (!dx && !dy && !dz) continue; const [x, y, z] = at(i), q = move(x + dx, y + dy, z + dz); d.setXYZ(i, q[0] - to[i][0], q[1] - to[i][1], q[2] - to[i][2]); } }
+    to.forEach((q, i) => p.setXYZ(i, ...q)); p.needsUpdate = true;
   }
 }
 
@@ -99,7 +122,7 @@ export class Actor {
     vrm.scene.traverse((o) => { o.frustumCulled = false; if (!o.morphTargetDictionary) return; o.userData.front = vrm.meta.metaVersion === '0' ? -1 : 1; this.skins.push(o); });
     const part = this.skins.find((m) => moved(m, 'EYE_Iris_Hide').some(Boolean)), on = moved(part, 'EYE_Iris_Hide'), p = part.geometry.attributes.position, box = [new T.Box3(), new T.Box3()], v = new T.Vector3();
     for (let i = 0; i < p.count; i++) if (on[i]) box[p.getX(i) > 0 ? 0 : 1].expandByPoint(v.fromBufferAttribute(p, i)); this.irises = box.map((b) => b.getCenter(new T.Vector3()));
-    grow(this.skins, this.irises, look);
+    grow(this.skins, this.irises, look); balance(this.skins, this.irises, look);
     const seen = new Set(); for (const m of this.skins) { if (seen.has(m.geometry)) { m.geometry.morphAttributes.position.length !== m.morphTargetInfluences.length && halveNames(m); continue; } seen.add(m.geometry); halve(m); }
     this.look = look; this.tone(look); this.brows(); this.decals(); this.stance();
     // 파일에 적힌 눈 움직임 폭이 좁아 곁눈질이 안 보인다. 감독이 정한 각도만큼 눈동자가 가게 한다
@@ -182,14 +205,14 @@ export class Actor {
   nose(skin) {
     const g = skin.geometry, p = g.attributes.position, front = Math.sign(this.irises[0].z) || 1, eyeY = this.irises[0].y, all = g.index, start = g.drawRange.start, end = g.drawRange.count === Infinity ? all.count : start + g.drawRange.count; let tip = null;
     for (let i = 0; i < p.count; i++) { const dy = eyeY - p.getY(i); if (Math.abs(p.getX(i)) < 0.006 && dy > 0.012 && dy < 0.05 && (!tip || p.getZ(i) * front > tip.z)) tip = { y: p.getY(i), z: p.getZ(i) * front }; }
-    if (!tip) return; const w = 0.05, h = 0.06, uv = new Float32Array(p.count * 2), pick = [], in1 = (k) => Math.abs(uv[k * 2] - 0.5) < 0.6 && Math.abs(uv[k * 2 + 1] - 0.5) < 0.6;
+    if (!tip) return; const w = 0.05 * this.look.nose, h = 0.06 * (0.6 + this.look.nose * 0.4), uv = new Float32Array(p.count * 2), pick = [], in1 = (k) => Math.abs(uv[k * 2] - 0.5) < 0.6 && Math.abs(uv[k * 2 + 1] - 0.5) < 0.6;
     for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getZ(i) * front > 0 ? (p.getX(i) * front) / w + 0.5 : 9; uv[i * 2 + 1] = (p.getY(i) - tip.y) / h + 0.3; }
     for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (f.some(in1)) pick.push(...f); }
     const map = paint(400, 480, (c) => {
       const Y = 480 * 0.7, soft = (blur, color, draw) => { c.save(); c.filter = `blur(${blur}px)`; c.fillStyle = c.strokeStyle = color; c.lineCap = 'round'; c.beginPath(); draw(); c.restore(); };
-      soft(9, 'rgba(186,112,92,.17)', () => { c.moveTo(188, Y - 215); c.quadraticCurveTo(176, Y - 90, 168, Y - 14); c.lineTo(186, Y + 2); c.quadraticCurveTo(190, Y - 100, 196, Y - 215); c.fill(); }); // 콧대 한쪽 그늘
-      soft(6, 'rgba(170,92,74,.42)', () => { c.moveTo(166, Y + 12); c.quadraticCurveTo(200, Y + 44, 234, Y + 12); c.quadraticCurveTo(200, Y + 24, 166, Y + 12); c.fill(); }); // 코끝 아래
-      soft(1.6, 'rgba(120,58,46,.62)', () => { c.lineWidth = 4; c.moveTo(177, Y + 20); c.quadraticCurveTo(184, Y + 15, 190, Y + 21); c.moveTo(210, Y + 21); c.quadraticCurveTo(216, Y + 15, 223, Y + 20); c.stroke(); }); // 콧구멍 선
+      soft(9, 'rgba(186,112,92,.24)', () => { c.moveTo(188, Y - 215); c.quadraticCurveTo(176, Y - 90, 168, Y - 14); c.lineTo(186, Y + 2); c.quadraticCurveTo(190, Y - 100, 196, Y - 215); c.fill(); }); // 콧대 한쪽 그늘
+      soft(6, 'rgba(170,92,74,.5)', () => { c.moveTo(166, Y + 12); c.quadraticCurveTo(200, Y + 44, 234, Y + 12); c.quadraticCurveTo(200, Y + 24, 166, Y + 12); c.fill(); }); // 코끝 아래
+      soft(1.6, 'rgba(120,58,46,.7)', () => { c.lineWidth = 4; c.moveTo(177, Y + 20); c.quadraticCurveTo(184, Y + 15, 190, Y + 21); c.moveTo(210, Y + 21); c.quadraticCurveTo(216, Y + 15, 223, Y + 20); c.stroke(); }); // 콧구멍 선
       soft(5, 'rgba(255,255,255,.3)', () => { c.ellipse(204, Y - 14, 7, 9, 0, 0, 7); c.fill(); });
     });
     this.lay(skin, pick, { map }, 4, { uv: new T.BufferAttribute(uv, 2) }, 0.0015); this.lips(skin);
@@ -197,9 +220,8 @@ export class Actor {
 
   /** 원래 얼굴은 입이 선 하나뿐이다. 입술 빛깔과 아랫입술 밑 그늘을 옅게 넣는다. 살에 붙어 있어 입을 벌리면 같이 벌어진다 */
   lips(skin) {
-    const g = skin.geometry, p = g.attributes.position, front = Math.sign(this.irises[0].z) || 1, eyeY = this.irises[0].y, all = g.index, start = g.drawRange.start, end = g.drawRange.count === Infinity ? all.count : start + g.drawRange.count, drop = g.morphAttributes.position[skin.morphTargetDictionary.Fcl_MTH_A]; let line = -9;
-    for (let i = start; i < end; i++) { const k = all.getX(i); if (Math.abs(p.getX(k)) < 0.012 && drop.getY(k) < -0.004 && eyeY - p.getY(k) < 0.1 && p.getZ(k) * front > 0.04) line = Math.max(line, p.getY(k)); } if (line < 0) return;
-    const w = 0.07, h = 0.05, uv = new Float32Array(p.count * 2), pick = [], in1 = (k) => Math.abs(uv[k * 2] - 0.5) < 0.6 && Math.abs(uv[k * 2 + 1] - 0.5) < 0.6;
+    const g = skin.geometry, p = g.attributes.position, front = Math.sign(this.irises[0].z) || 1, all = g.index, start = g.drawRange.start, end = g.drawRange.count === Infinity ? all.count : start + g.drawRange.count, line = lipLine(skin, this.irises[0].y, front); if (line < 0) return;
+    const w = 0.07 * this.look.mouth[0], h = 0.05 * this.look.mouth[1], uv = new Float32Array(p.count * 2), pick = [], in1 = (k) => Math.abs(uv[k * 2] - 0.5) < 0.6 && Math.abs(uv[k * 2 + 1] - 0.5) < 0.6;
     for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getZ(i) * front > 0 ? (p.getX(i) * front) / w + 0.5 : 9; uv[i * 2 + 1] = (p.getY(i) - line) / h + 0.5; }
     for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (f.some(in1)) pick.push(...f); }
     const map = paint(448, 320, (c) => { const spot = (blur, color, x, y, a, b) => { c.filter = `blur(${blur}px)`; c.fillStyle = color; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); };
