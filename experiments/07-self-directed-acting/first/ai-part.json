@@ -1,0 +1,17 @@
+{
+"think": "아직 많이 좋아하고 붙잡고 싶다. 하지만 먼저 그만하자고 한 쪽도 그녀고, 여기서 울거나 매달리면 그녀 마음만 더 무거워질 것 같다. 그래서 괜찮은 척 보내준다.",
+"note": "말을 듣는 순간 무너질 뻔하다 억지로 담담하게 받아주고, 마지막 당부에서 눈을 피한다.",
+"manner": "quiet, steady, forced-light; small tremble on 'okay', flat and soft on 'eat well', breath caught at the end",
+"wait": 1.5,
+"rest": 3,
+"cues": [
+["hear", -0.5, {"face": {"mouthSmile": 0.15, "eyeOpen": 0.2, "browUp": 0.1}, "body": {"lookX": 0, "lookY": 0, "lean": 1, "breath": 1, "blink": 1}}],
+["hear", 0.6, {"face": {"mouthSmile": 0, "browUp": 0.35, "eyeWide": 0.15, "lipPress": 0.2}, "body": {"lookX": -2, "lookY": 6, "pitch": 4, "lean": 0, "breath": 0.6, "dart": 0.4}}],
+["heard", 0.1, {"quick": 1.5, "flash": {"browSad": 0.7, "eyeSad": 0.6, "mouthSad": 0.5}, "face": {"browSad": 0.3, "lipPress": 0.5, "eyeOpen": 0.1, "mouthSmile": 0}, "body": {"lookX": 0, "lookY": 5, "pitch": 6, "shoulder": -0.2, "breath": 0.4, "blink": 2}, "hand": "neck"}],
+["heard", 0.9, {"face": {"browSoft": 0.2, "mouthSmile": 0.05, "eyeOpen": 0.2, "lipPress": 0.3}, "body": {"lookX": 0, "lookY": 3, "pitch": 4, "lean": 0, "breath": 0.5, "blink": 0.8}, "gulp": 1}],
+["line", -0.4, {"face": {"browSoft": 0.4, "mouthSmile": 0.15, "eyeOpen": 0.1, "lipSmall": 0.2}, "body": {"lookX": 0, "lookY": -2, "pitch": -3, "lean": 1, "breath": 1.5, "shake": 0.1, "blink": 1}}],
+["line", 0.0, {"face": {"browSoft": 0.4, "mouthSmile": 0.25, "eyeOpen": 0.1, "lipSmall": 0.2}, "body": {"lookX": 0, "lookY": -2, "pitch": -3, "lean": 2, "breath": 1.2, "shake": 0.1, "blink": 0}}],
+["after", 0.3, {"face": {"mouthSmile": 0.1, "browSad": 0.25, "lipPress": 0.4, "eyeOpen": 0.1, "dull": 0.2}, "body": {"lookX": -3, "lookY": 4, "pitch": 4, "lean": 0, "breath": 0.7, "blink": 1.5, "dart": 1.5}}],
+["after", 2.0, {"face": {"browSad": 0.3, "lipPress": 0.5, "dull": 0.4}, "body": {"lookX": -8, "lookY": 4, "pitch": 5, "roll": -2, "lean": 0, "breath": 0.5, "blink": 0.5, "dart": 0.5}}]
+]
+}
