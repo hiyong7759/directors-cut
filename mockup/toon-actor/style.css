@@ -39,3 +39,10 @@ li [aria-current='true'] span { color: #fff; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tags button { padding: 0 12px; border: 1px solid var(--line); }
 .tags [aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+#write { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#write[hidden] { display: none; }
+#write input, #write select { min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); background: #fff; color: inherit; font: inherit; font-size: 16px; }
+#write input { flex: 1 1 100%; }
+#write select { flex: 1; }
+#write button { padding: 0 18px; background: var(--ink); color: #fff; }
+#voicing { min-height: 1.5em; color: var(--dim); }
