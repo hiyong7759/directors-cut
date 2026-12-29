@@ -86,6 +86,7 @@ function nod(kind, size = 1) {
 /** AI 없이 정하는 연기. choice가 있으면 AI가 고른 것을 그 자리에 쓴다 */
 export function improvise({ line, voice, tone = 'plain', seated = false }, choice = null) {
   const arc = ARC[tone] || ARC.plain, { words, parts } = phrases(line); if (!parts.length) return { say: { marks: [], secs: 1 }, listen: { marks: [], secs: 1 }, think: '' }; const time = clock(words, voice), r = dice(line + tone), end = voice?.secs || time[time.length - 1].to + 0.1, S = [], L = [], add = (list, at, m) => list.push({ at: +at.toFixed(2), ...m });
+  if (choice?.parts && !choice.parts.some((p) => p?.hand) && letters(line) > 5) { const at = choice.parts.reduce((a, p, i) => ((p?.look[1] || 0) >= (choice.parts[a]?.look[1] || 0) ? i : a), 0), word = WORDS.find(([re]) => re.test(parts[at]?.text || ''))?.[2], own = arc.own || ['펴보이기', '강조']; choice = { ...choice, parts: choice.parts.map((p, i) => (i === at && p ? { ...p, hand: word || own[Math.floor(r() * own.length)] } : p)) }; } // AI가 손을 안 쓰면 가장 센 구절에 하나 넣는다
   const strong = { angry: 1.3, happy: 1.15, bright: 1.1, alive: 1, cry: 0.9, low: 0.6, swallow: 0.45, hold: 0.55, truly: 0.75 }[tone] || 0.85; let lastHand = -9, lastHandName = '';
 
   // 말하기 직전: 할 말을 떠올리느라 눈이 먼저 떠났다가 돌아온다
@@ -103,12 +104,12 @@ export function improvise({ line, voice, tone = 'plain', seated = false }, choic
     if (trail) add(S, b - 0.05, { gaze: '아래', move: [{ k: 'pitch', by: 5, secs: 1.4 }] });
     // 손짓은 구절마다 다 하지 않는다. 손이 돌아올 틈을 두고, 같은 손짓을 잇달아 쓰지 않는다
     let hand = c ? c.hand : null; if (!c && a - lastHand > 1.1 && r() < arc.hands * (hit[2] ? 1.5 : 1)) { const own2 = (arc.own || ['펴보이기', '강조']).filter((h) => h !== lastHandName); hand = hit[2] && r() < 0.75 ? hit[2] : own2[Math.floor(r() * own2.length)]; }
-    if (hand) { const long = ['목', '입', '이마', '가슴', '모으기', '눈물닦기', '주먹'].includes(hand); add(S, Math.max(-0.5, peak - 0.42), { hand: { name: hand, stroke: 0.42, secs: long ? Math.max(1.5, b - peak + 1) : Math.max(0.95, Math.min(2.2, b - peak + 0.65)), size: strong, side: hand === '강조' && r() < 0.3 ? 'left' : 'right' } }); lastHand = peak + 0.5; lastHandName = hand; }
+    if (hand) { const long = ['목', '입', '이마', '가슴', '모으기', '눈물닦기', '주먹'].includes(hand); add(S, Math.max(-0.5, peak - 0.42), { hand: { name: hand, stroke: 0.42, secs: ['입', '이마', '눈물닦기'].includes(hand) ? Math.min(1.3, Math.max(0.8, b - peak + 0.3)) : long ? Math.min(3, Math.max(1.4, b - peak + 0.8)) : Math.max(0.95, Math.min(2.2, b - peak + 0.65)), size: strong, side: hand === '강조' && r() < 0.3 ? 'left' : 'right' } }); lastHand = peak + 0.5; lastHandName = hand; }
   });
   if (arc.bounce) for (let t = 0.3; t < end; t += 0.62) add(S, t, { move: [{ k: 'shoulder', by: 0.35, secs: 0.3 }] });
   if (arc.sob || choice?.after?.some((x) => x[0] === '오열')) for (const t of [0.15, 0.62, 1.05, 1.9, 2.3]) add(S, end + t, { move: [{ k: 'shoulder', by: 1.1, secs: 0.34 }, { k: 'lean', by: 3, secs: 0.4 }, { k: 'pitch', by: -3, secs: 0.3 }] });
   // 말이 끝난 뒤: 바로 풀리지 않는다. 상대가 어떻게 받는지 보고, 그다음에 속마음이 남는다
-  const after = choice?.after?.length ? choice.after : arc.after; after.forEach((x, i) => { const at = end + (i ? 1.05 + 1.1 * (i - 1) + r() * 0.3 : 0.12); add(S, at, { ...pose(x), gaze: x[2] || '상대', move: nod(x[3]), ...(i === after.length - 1 && arc.gulp && { gulp: 1 }) }); if (x[4]) add(S, at + 0.1, { hand: { name: x[4], stroke: 0.45, secs: 2.2, size: 0.8, side: 'right' } }); });
+  const after = choice?.after?.length ? choice.after : arc.after; after.forEach((x, i) => { const at = end + (i ? 1.05 + 1.1 * (i - 1) + r() * 0.3 : 0.12); add(S, at, { ...pose(x), gaze: x[2] || '상대', move: nod(x[3]), ...(i === after.length - 1 && arc.gulp && { gulp: 1 }) }); if (x[4]) add(S, at + 0.1, { hand: { name: x[4], stroke: 0.45, secs: 1.5, size: 0.8, side: 'right' } }); });
 
   // 듣는 사람: 말뜻이 들리는 순간에 반응한다. 말이 시작되자마자 표정이 바뀌면 미리 아는 것처럼 보인다
   const ear = choice?.ear?.length ? choice.ear : null; add(L, -0.05, { gaze: '상대', blink: 1 });
@@ -121,16 +122,16 @@ export function improvise({ line, voice, tone = 'plain', seated = false }, choic
   const order = (m) => m.sort((x, y) => x.at - y.at); return { say: { marks: order(S), secs: end }, listen: { marks: order(L), secs: end }, think: choice?.say || '' };
 }
 
-const one = (s, list) => (typeof s === 'string' && list.includes(s.trim()) ? s.trim() : null), power = (v) => (Number.isFinite(+v) ? Math.min(1.25, Math.max(0.3, +v)) : 0.9);
+const one = (s, list) => (typeof s === 'string' && list.includes(s.trim()) ? s.trim() : null), power = (v) => (Number.isFinite(+v) ? Math.min(1.25, Math.max(0.65, +v)) : 0.9);
 const act = (o) => { const name = one(o?.face, Object.keys(LOOK)); return name && [name, power(o.power), one(o.gaze, GAZE), one(o.head, HEAD), one(o.hand, HAND)]; };
 export function prompt({ name, line, note, before, history = [], partner, seated, who }, parts) {
   return `너는 연기를 아주 잘하는 영화배우다. 지금 '${name}'${who?.age ? `(${who.age}세)` : ''}을 연기하고, 상대는 '${partner || '상대'}'이다. ${seated ? '둘은 앉아 있다. ' : ''}대사는 정해져 있고 카메라가 얼굴 가까이 있다.
 말뜻을 그대로 표정으로 옮기지 마라. 이 사람이 지금 상대에게서 얻으려는 것과 들키고 싶지 않은 것을 먼저 정하고, 구절마다 그것이 바뀌는 순간을 보여 줘라. 한 대사 안에서 표정이 적어도 한 번은 바뀌어야 한다. 상대도 살아 있다. 어느 낱말에서 마음이 움직이는지 정해라.
-손짓은 꼭 필요한 구절에만 쓰고 나머지는 비워라.
+손짓은 이 대사에서 마음이 가장 크게 움직이는 구절 하나에 넣고 나머지 구절은 비워라. 네 글자가 안 되는 짧은 대사면 없어도 된다. 이마, 입은 얼굴을 가리니 정말 무너지는 순간에만 써라.
 
 고를 수 있는 말
 - face: ${Object.keys(LOOK).join(', ')}
-- power: 0.4 새어 나옴, 0.8 또렷함, 1.2 터져 나옴
+- power: 0.7 감추려 해도 새어 나옴, 0.95 또렷함, 1.2 터져 나옴. 화면에서 읽혀야 하니 아끼지 마라
 - gaze: ${GAZE.join(', ')}
 - head: ${HEAD.join(', ')} (없으면 "")
 - hand: ${HAND.join(', ')} (없으면 "")
