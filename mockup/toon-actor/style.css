@@ -34,3 +34,8 @@ li [aria-current='true'] span { color: #fff; }
   .desk { padding: 16px; }
   .foot { bottom: -16px; padding-bottom: 16px; }
 }
+#about { color: var(--dim); margin-bottom: 12px; }
+#cast { margin-top: 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tags button { padding: 0 12px; border: 1px solid var(--line); }
+.tags [aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
