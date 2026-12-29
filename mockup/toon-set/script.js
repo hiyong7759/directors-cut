@@ -37,13 +37,15 @@ export function readScript(text) {
 }
 
 /** 대본 → 촬영 계획. ai가 준 계획이 있으면 그 값을 먼저 쓰고 빠지거나 잘못된 것만 짐작으로 채운다 */
-export function makePlan(text, ai = {}) {
+export function makePlan(text, ai = {}, before = null) {
   const s = readScript(text), opening = `${s.head} ${s.beats[0]?.before || ''}`, all = text, valid = (v, list) => (list.includes(v) ? v : null);
   const table = Object.entries(PLACES).map(([id, p]) => [id, [...p.words].sort((a, b) => b.length - a.length).map((w) => new RegExp(w === '집' ? '집(?!에|게)' : w))]);
   const score = (t, weight) => table.map(([id, words]) => [id, words.reduce((n, r) => n + (r.test(t) ? weight * r.source.length : 0), 0)]), sums = {}; // 장소 줄은 '회사 옥상'처럼 뒤에 나온 말이 진짜 장소다
-  const tail = table.map(([id, words]) => [id, Math.max(0, ...words.map((r) => { const at = [...s.head.matchAll(new RegExp(r.source, 'g'))].at(-1); return at ? 40 + (at.index + at[0].length) * 6 : 0; }))]);
-  for (const [id, n] of [...tail, ...score(s.head, 6), ...score(opening, 5), ...score(all, 1)]) sums[id] = (sums[id] || 0) + n; const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
-  const place = ai.custom ? null : valid(ai.place, Object.keys(PLACES)) || (top[1] ? top[0] : 'cafe'), weather = valid(ai.weather, ['clear', 'rain', 'snow', 'fog', 'cloudy']) || first(WEATHER, all, 'clear'), time = valid(ai.time, ['dawn', 'day', 'evening', 'night']) || first(TIMES, s.head, null) || first(TIMES, opening, null) || (place && PLACES[place].night ? 'night' : first(TIMES, all, 'day'));
+  // 장소 줄의 첫 문장이 장소이고, 그 뒤 문장은 거기 놓인 물건이다
+  const spot = s.head.split(/[.。]\s*/).find((t) => table.some(([, words]) => words.some((r) => r.test(t)))) || '';
+  const tail = table.map(([id, words]) => [id, Math.max(0, ...words.map((r) => { const at = [...spot.matchAll(new RegExp(r.source, 'g'))].at(-1); return at ? 40 + (at.index + at[0].length) * 6 : 0; }))]);
+  for (const [id, n] of [...tail, ...score(spot, 6), ...score(opening, 5), ...score(all, 1)]) sums[id] = (sums[id] || 0) + n; const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
+  const place = ai.custom ? null : valid(ai.place, Object.keys(PLACES)) || (top[1] ? top[0] : before?.place || 'cafe'), weather = valid(ai.weather, ['clear', 'rain', 'snow', 'fog', 'cloudy']) || first(WEATHER, all, 'clear'), time = valid(ai.time, ['dawn', 'day', 'evening', 'night']) || first(TIMES, s.head, null) || first(TIMES, opening, null) || (place && PLACES[place].night ? 'night' : first(TIMES, all, 'day'));
   const props = [...new Set([...(Array.isArray(ai.props) ? ai.props : []), ...findProps(all)])].filter((id) => PROPS[id]).slice(0, 8), names = s.people.slice(0, 4);
   const beats = s.beats.filter((b) => names.includes(b.who)).map((b, i) => { const a = ai.beats?.[i] || {}, stage = readActs(b.before, names, b.who), own = readActs(b.note, names, b.who); const acts = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : [...stage, ...own]; return { ...b, acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null }; });
   const end = readActs(s.after, names, beats.at(-1)?.who), entering = beats.flatMap((b, i) => b.acts.filter((a) => a.kind === 'enter' && a.who).map((a) => [a.who, i])), late = Object.fromEntries(entering.reverse().filter(([w, i]) => !beats.slice(0, i).some((b) => b.who === w)));

@@ -1,6 +1,7 @@
 // 카메라. 화면 크기와 각도 이름을 받아 실제 자리를 셈하고, 대본을 보고 어느 순간에 어느 화면을 쓸지 정한다.
 // 이름과 쓰임은 docs/research/camera-and-shooting.md를 따랐다. 카메라는 두 사람을 잇는 선의 한쪽(+z)에만 둔다
 import * as T from 'three';
+import { findProps } from './props.js';
 
 export const SHOTS = {
   wide: { name: '모두 보이게', why: '누가 어디 있는지 보여 줍니다' }, place: { name: '장소 전체', why: '여기가 어디인지 보여 줍니다' }, two: { name: '둘이 함께', why: '두 사람 사이의 거리가 보입니다' }, medium: { name: '허리 위', why: '표정과 몸짓이 함께 보입니다' },
@@ -63,7 +64,8 @@ export function plan(beats, times, total, people, things, leave = null) {
   beats.forEach((b, i) => {
     const t = times[i], prev = beats[i - 1], next = beats[i + 1], to = b.to || (prev && prev.who !== b.who ? prev.who : next && next.who !== b.who ? next.who : people.find((p) => p !== b.who)), late = i / Math.max(1, n - 1), move = b.move || (strong.includes(b.tone) || late > 0.8 ? 'in' : i % 4 === 2 ? 'slide' : 'still');
     const enter = b.acts.find((a) => a.kind === 'enter' || a.kind === 'exit'), prop = b.acts.find((a) => a.prop && a.kind !== 'phone' && things(a.prop)); if (enter && i) add(t.start, 'wide', enter.who, { lock: true }); else if (prop && t.at - t.start > 0.8) add(t.start + (i ? 0 : 2.4), 'thing', b.who, { prop: prop.prop, move: 'in', lock: true });
-    const cut = i ? t.at - 0.22 : Math.max(2.3, t.at - 0.2); if (b.shot && SHOTS[b.shot]) { add(cut, b.shot, b.who, { to, move, prop: b.acts.find((a) => a.prop)?.prop }); run = 0; } else {
+    const cut = i ? t.at - 0.22 : Math.max(2.3, t.at - 0.2); if (b.shot && SHOTS[b.shot]) { const thing = b.shot === 'thing' && [b.acts.find((a) => a.prop)?.prop, ...findProps(`${b.before} ${b.note} ${b.line}`)].find((id) => id && things(id)), type = b.shot === 'thing' && !thing ? 'close' : b.shot; // 물건은 잠깐 짚고, 말하는 동안에는 얼굴을 본다
+      if (thing) { const at = b.acts.length || !i ? t.start : cut; add(at, 'thing', b.who, { to, move, prop: thing, lock: true }); if (t.end - at > 2.4) add(at + 1.5, 'face', b.who, { to }); } else add(cut, type, b.who, { to, move }); run = 0; } else {
       run++; const last = out.at(-1); let type; if (lone) type = ['medium', 'face', 'close', 'side'][i % 4]; else if (run % 6 === 5 && late < 0.85) type = 'two'; else if (strong.includes(b.tone)) type = late > 0.75 ? 'eyes' : 'close'; else if (b.tone === 'swallow') type = 'low'; else type = late < 0.35 ? (i % 3 === 2 ? 'face' : 'over') : late < 0.7 ? 'face' : 'close';
       if (last && last.type === type && last.who === b.who) type = { over: 'close', face: 'side', close: 'medium', eyes: 'close', two: 'face' }[type] || 'face'; add(cut, type, b.who, { to, move });
     }
