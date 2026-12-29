@@ -44,7 +44,7 @@ const crew = new Crew({
     const i = p.beats.indexOf(b); if (got.choice) { b.choice = got.choice; b.think = got.think; b.acted = got.acted; if (p === S.plan && film.stage && !S.busy) film.swap(i); return; } if (p === S.plan && S.playing && film.times[i] && film.t >= (i ? film.times[i].start : 0.4) + 0.02 && film.held !== i) return void (b.next = { ...b.next, ...got }); Object.assign(b, got); if (p === S.plan && film.stage && !S.busy) { film.grow(); lane(); if (!S.playing) draw(false); } },
   state() { if (S.plan) for (const [n, x] of [...$('lines').children].entries()) x.classList.toggle('todo', !!S.plan.beats[n] && crew.blocked(S.plan, n)); const left = S.scenes.reduce((n, p) => n + p.beats.filter((_, i) => crew.blocked(p, i)).length, 0); $('work').textContent = left ? `준비 중인 대사 ${left}` : ''; },
 });
-film.blocked = (i) => !!S.plan && crew.blocked(S.plan, i);
+film.blocked = (i, part) => !!S.plan && crew.blocked(S.plan, i, part);
 /** 다시 볼 때는 미뤄 둔 것을 모두 넣는다 */
 function settle(p) { let any = false; for (const b of p.beats) { b.skip = false; if (b.next) { Object.assign(b, b.next); b.next = null; any = true; } } return any; }
 async function speakUp() {
@@ -61,7 +61,11 @@ async function open(i, chain = false) { const p = S.scenes[i]; if (p.prep) { if 
 /** 장소와 배우는 두고 시간표만 다시 짠다 */
 function redo() { const t = film.t; pause(); settle(S.plan); film.compile(); film.seek(Math.min(t, film.length)); crew.kick(); lane(); panel(); draw(true); }
 /** 조감독이 세트를 정한다. 대사마다 정해 둔 것은 건드리지 않는다 */
-function dress(p) { if (!S.canAsk) return null; const text = p.text; return (p.prep = ai.stage(text).then((got) => { if (p.text !== text) return; const { beats, people, late, end, after, title, text: t, head, guessed, ...set } = makePlan(text, got); Object.assign(p, set, { title: title || p.title }); }).catch((e) => say(`${ai.whyFailed(e, '조감독')} 우선 대본의 낱말만 보고 찍었습니다.`, true)).finally(() => { p.prep = null; })); }
+function dress(p) {
+  if (!S.canAsk) return null; const text = p.text;
+  // 장소 줄에 아는 장소가 적혀 있으면 기다리지 않고 바로 짓는다. 조감독의 답에서는 세트를 다시 짓지 않아도 되는 것만 받는다
+  if (p.sure && p.people.every((n) => [...GUESS, ...AGE].some(([, r]) => r.test(n)) || ROSTER.some((r) => r.roles.some((x) => x.length > 1 && (n.includes(x) || x.includes(n)))))) { ai.stage(text).then((got) => { if (p.text !== text) return; if (got.title && !p.title) p.title = got.title; if (JSON.stringify(got.mood) !== JSON.stringify(p.mood)) { p.mood = got.mood; if (p === S.plan && film.stage && !S.busy && (!S.playing || film.t < 1.2)) film.relight(); } }).catch((e) => console.warn(e)); return null; }
+  return (p.prep = ai.stage(text).then((got) => { if (p.text !== text) return; const { beats, people, late, end, after, title, text: t, head, guessed, ...set } = makePlan(text, got); Object.assign(p, set, { title: title || p.title }); }).catch((e) => say(`${ai.whyFailed(e, '조감독')} 우선 대본의 낱말만 보고 찍었습니다.`, true)).finally(() => { p.prep = null; })); }
 /** 장면마다 배역을 정한다. 앞 장면의 배우는 그대로 간다. 뒤 장면의 목소리도 미리 만들 수 있게 된다 */
 async function castAll() { for (const p of S.scenes) { await p.prep; if (!S.scenes.includes(p)) return; S.cast = casting(p); p.cast ||= S.cast; reel(); crew.kick(); } }
 async function byScript() {

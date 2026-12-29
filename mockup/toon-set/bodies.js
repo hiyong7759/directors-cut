@@ -20,7 +20,7 @@ export class Body {
   static async make(name, who, onBytes, light = false) { return new Body(name, who, await load(who.id, onBytes, { light })); }
   constructor(name, who, actor) {
     Object.assign(this, { name, who, actor, group: new T.Group(), pose: 'stand', walking: false, hand: null, seat: 0.47, top: 0.74, legs: 0 }); this.group.add(actor.root); this.sign = actor.front;
-    if (actor.overlays[0]) actor.overlays[0].material.opacity = 0.05; // 눈썹 둘레를 옅게 하는 덧칠. 이 화면은 빛을 더해 그려서 그대로 두면 뿌옇게 뜬다
+    if (actor.overlays[0]) actor.overlays[0].visible = false; // 눈썹 둘레를 옅게 하는 덧칠. 이 화면은 빛을 더해 그려서 짙은 머리 위에 허옇게 뜬다
     const move = actor.move.bind(actor); actor.move = (dt) => { move(dt); if (this.pose === 'bed') this.stretch(); };
   }
   /** 침대에서는 다리를 앞으로 뻗는다 */
