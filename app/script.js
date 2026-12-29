@@ -3,14 +3,15 @@
 import { DINNER } from './story.js';
 import { write } from './writing.js';
 import { whyFailed } from './ai.js';
-import { s, up, setStory, toShoot } from './state.js';
+import { s, up, setStory, setBudget, toShoot } from './state.js';
+import { noSpend } from './budget.js';
 import { $, el, btn, area, barLine } from './dom.js';
 
 let current = null; // 지금 쓰고 있는 작가. 감독이 그만 쓰게 하면 버린다
 
 async function askWriter() {
   const call = current = new AbortController();
-  up({ writing: true, writeError: '', calls: s.calls + 1 });
+  up({ writing: true, writeError: '' });
   try {
     const made = await write(s.idea.trim(), s.end.trim(), call.signal, (n) => { if (n && $('writing')) $('writing').textContent = `작가가 대사 ${n}번째 줄을 쓰고 있습니다.`; });
     if (current !== call) return;
@@ -34,7 +35,17 @@ function drawIdea() {
     el('label', {}, '떠오른 이야기', area(s.idea, (v) => { s.idea = v; go.disabled = !v.trim(); }, { id: 'idea', cls: 'box', rows: 4, disabled: s.writing, placeholder: '한두 줄이면 됩니다. 예: 20년 단골이 폐업하는 식당에 마지막으로 밥 먹으러 온다' })),
     el('label', {}, '마지막에 관객이 느꼈으면 하는 것', area(s.end, (v) => { s.end = v; if (s.story) { s.story.end = v; edited(); } }, { id: 'end', cls: 'box', rows: 2, disabled: s.writing, placeholder: '비워 두면 작가가 정합니다' })),
     el('div', { cls: 'btns' }, go, s.writing && btn('그만 쓰기', stopWriter)),
-    (s.writing || s.writeError) && el('p', { id: 'writing', role: 'status', cls: s.writeError ? 'warn' : '' }, s.writeError || '작가가 이야기를 짜고 있습니다.'));
+    (s.writing || s.writeError) && el('p', { id: 'writing', role: 'status', cls: s.writeError ? 'warn' : '' }, s.writeError || '작가가 이야기를 짜고 있습니다.'),
+    drawBudget());
+}
+
+// 예산을 넘겨도 촬영을 막지는 않는다. 넘긴 만큼 슬레이트에 붉게 남는다
+function drawBudget() {
+  const set = (e) => { const n = Math.round(+e.target.value); setBudget(n >= 1 ? Math.min(n, 100000) : s.budget); e.target.value = s.budget; };
+  return el('div', { cls: 'budget' },
+    el('label', {}, '이 영화의 예산', el('span', {}, el('input', { id: 'budget', type: 'number', min: 1, max: 100000, step: 1, inputMode: 'numeric', value: s.budget, onchange: set }), '원')),
+    btn('쓴 돈 0원으로 되돌리기', () => up({ spent: noSpend() }), 'small', { disabled: s.writing || !Object.values(s.spent).some(Boolean) }),
+    el('p', {}, 'AI 작가와 배우를 부를 때 드는 실제 비용을 어림해서 뺍니다.'));
 }
 
 function drawPeople() {

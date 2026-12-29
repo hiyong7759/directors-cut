@@ -1,19 +1,25 @@
 // 지금 만들고 있는 작품 하나의 모든 것. 대본 화면과 촬영 화면이 같은 것을 보고, 창을 닫아도 이어서 만들 수 있게 저장한다.
 import { DINNER } from './story.js';
+import { START, noSpend } from './budget.js';
 
 const KEY = 'directors-cut-take';
 export const s = {
   screen: 'script', idea: '', end: '', story: null, writing: false, writeError: '',
   rev: 0, takeRev: 0,             // 대본을 고친 횟수와, 지금 테이크가 찍고 있는 대본. 다르면 새로 찍어야 한다
   cast: {}, preps: {}, notes: {}, // 배역|배우마다 배우의 생각과 감독의 한마디
-  prepError: '', take: 1, calls: 0, shot: [], ngs: {}, mode: 'idle', cut: null, word: '', cover: false, error: '', otherModel: false,
+  budget: START, spent: noSpend(),  // 이 영화의 예산과, 지금까지 AI에 쓴 돈(원)
+  prepError: '', take: 1, shot: [], ngs: {}, mode: 'idle', cut: null, word: '', cover: false, error: '', otherModel: false,
 };
 export const actorOf = (who) => s.cast[who];
 export const keyOf = (who) => `${who}|${s.cast[who]}`;
 
-let draw = () => {};
+let draw = () => {}, drawMoney = () => {};
+export const onMoney = (f) => { drawMoney = f; };
+// 글을 쓰는 중에도 돈은 나가므로 화면 전체를 다시 그리지 않고 돈만 바꿔 적는다
+export function charge(kind, won) { s.spent = { ...s.spent, [kind]: (s.spent[kind] || 0) + won }; save(); drawMoney(); }
 export const onChange = (f) => { draw = f; };
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 저장을 막아 둔 브라우저에서도 만들 수는 있다 */ } }
+export function setBudget(budget) { s.budget = budget; save(); drawMoney(); }
 export function up(patch) { Object.assign(s, patch); save(); draw(); }
 
 const newTake = () => ({ take: 1, shot: [], ngs: {}, mode: 'idle', cut: null, word: '', cover: false, error: '', prepError: '' });

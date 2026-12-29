@@ -3,6 +3,7 @@
 import { ACTORS } from './story.js';
 import { prepare, perform } from './acting.js';
 import { whyFailed } from './ai.js';
+import { KINDS, total as sum, won } from './budget.js';
 import { s, up, save, actorOf, keyOf } from './state.js';
 import { $, el, btn, area, barLine } from './dom.js';
 
@@ -21,7 +22,7 @@ export async function readThrough() {
   await Promise.all(s.story.people.map(async ({ name }) => {
     const key = keyOf(name), id = `${rev} ${key}`;
     if (s.preps[key] || asking.has(id)) return;
-    asking.add(id); s.calls += 1; showCalls();
+    asking.add(id);
     try {
       const said = await prepare(s.story, name, actorOf(name));
       if (s.takeRev === rev) s.preps = { ...s.preps, [key]: said };
@@ -32,10 +33,9 @@ export async function readThrough() {
     heard();
   }));
 }
-const showCalls = () => { $('calls').textContent = `${s.calls}번`; };
 // 한마디를 쓰는 중에 답이 와도 쓰던 칸은 건드리지 않는다
 function heard() {
-  save(); showCalls();
+  save();
   if (s.screen !== 'shoot' || s.mode !== 'idle') return;
   for (const { name } of s.story.people) { const p = $(`prep-${name}`); if (p) p.textContent = saying(name); }
   $('bar').replaceChildren(drawBar());
@@ -60,7 +60,7 @@ async function roll() {
   const call = current = new AbortController();
   while (s.shot.length < total()) {
     const i = s.shot.length, { who } = s.story.lines[i], actor = actorOf(who), ng = s.ngs[i]?.at(-1);
-    up({ mode: 'run', cut: null, error: '', calls: s.calls + 1, cover: !!ng?.cover });
+    up({ mode: 'run', cut: null, error: '', cover: !!ng?.cover });
     let d;
     try {
       d = await perform({ story: s.story, actor, prep: s.preps[keyOf(who)], note: (s.notes[keyOf(who)] || '').trim(), shot: s.shot, ng }, call.signal);
@@ -142,6 +142,10 @@ function drawRows() {
   return out;
 }
 
+// 씬이 끝나면 어디에 얼마를 썼는지 보여 준다. 다시 찍기에 쓴 돈이 감독의 말값이다
+const drawBill = () => ['end', 'ok'].includes(s.mode) && el('section', { cls: 'bill', 'aria-label': '제작비 결산' }, el('h2', {}, '제작비 결산'),
+  el('dl', {}, ...[...KINDS.map((k) => [k, s.spent[k] || 0]), ['모두', sum(s.spent)], ['예산', s.budget]].map(([k, n]) => el('div', {}, el('dt', {}, k), el('dd', {}, won(n))))));
+
 export function drawBar() {
   const n = s.shot.length, cutLast = () => cutAt(n - 1);
   if (s.mode === 'idle') {
@@ -175,5 +179,5 @@ export function follow() {
 
 export function drawShoot() {
   return [el('section', { id: 'before', 'aria-label': '촬영 전' }, ...drawBefore()),
-    el('section', { cls: 'paper', 'aria-label': '촬영 중인 대본' }, el('h2', {}, s.story.title), el('div', { id: 'rows' }, ...drawRows()))];
+    el('section', { cls: 'paper', 'aria-label': '촬영 중인 대본' }, el('h2', {}, s.story.title), el('div', { id: 'rows' }, ...drawRows())), drawBill()].filter(Boolean);
 }

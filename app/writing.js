@@ -44,6 +44,6 @@ export function readStory(text) {
 
 export async function write(idea, end, signal, onLine) {
   // 기다리는 동안 대사가 몇 줄째인지 알려 준다
-  const r = await ask(writePrompt(idea, end), signal, (text) => onLine((text.match(/"대사"/g) || []).length));
+  const r = await ask('대본', writePrompt(idea, end), signal, (text) => onLine((text.match(/"대사"/g) || []).length));
   return readStory(r.text);
 }
