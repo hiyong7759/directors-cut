@@ -34,7 +34,7 @@ export class Film {
     this.compile(); this.seek(0);
   }
   relight() { const { time, weather, lamps, mood } = this.plan; this.stage.light({ time, weather, lamps, mood }); this.dirty = true; }
-  mark(name) { return this.stage.marks[KEYS[this.plan.people.indexOf(name)]] || this.stage.marks.A; }
+  mark(name) { return this.stage.marks[KEYS[(this.plan.spots || this.plan.people).indexOf(name)]] || this.stage.marks.A; }
   thing(id) { for (const b of Object.values(this.bodies)) if (b.item === id && b.hand) return { at: b.hand.getWorldPosition(V()).add(V(0, PROPS[id].w * 0.35, 0)), size: Math.max(0.22, Math.hypot(PROPS[id].w, PROPS[id].d) * 1.15) }; const t = this.stage.things[id]?.[0]; return t ? { at: t.at, size: t.box.getSize(V()).length() } : null; }
 
   // ── 시간표 ──
@@ -48,7 +48,7 @@ export class Film {
       if (k === 'exit') { at(when, () => { const leave = () => { b.go(E[0] + 1.2 * away, E[1] + 0.4, away * Math.PI / 2, () => { b.group.visible = false; }, 1.12); this.onSound?.('steps', 3); }; if (b.seated) { this.rise(b); at2(when + 0.9, leave); } else leave(); }); return 1.6; }
       if (k === 'standup') { at(when, () => this.rise(b)); return 0.9; } if (k === 'sitdown') { at(when, () => sits && this.sit(b, 0.9)); return 0.9; }
       if (k === 'turn') { at(when, () => { if (!b.seated) b.spin(m[2] + (m[0] < 0 ? -1.9 : 1.9), 1); else b.cue({ face: { browSad: 0.6, lipPress: 0.4 }, body: { yaw: m[0] < 0 ? 34 : -34, pitch: 8, lookY: 8 } }); b.away = true; }); return 0.9; }
-      if (k === 'phone') { at(when, () => { b.carry('phone'); b.talking = true; b.take('phone', 0.6); }); at(when + dur + 1.2, () => { b.talking = false; this.settle(b); b.carry(null); }); return 0.9; }
+      if (k === 'phone') { at(when, () => { b.carry('phone'); b.talking = true; b.take('phone', 0.6); }); if (people.length > 1) at(when + dur + 1.2, () => { b.talking = false; this.settle(b); b.carry(null); }); return 0.9; }
       if (k === 'give' || k === 'hold') { const id = prop || null; if (!id && k === 'hold') return 0.2; at(when, () => { if (id) b.carry(id); b.take(k === 'give' ? 'give' : ['letter', 'papers', 'book', 'photo'].includes(id) ? 'open' : 'hold', 0.6); }); const o = k === 'give' && id && this.bodies[a.to || people.find((p) => p !== a.who)]; // 내민 물건은 상대가 받는다
         if (o) { at(when + 1.35, () => { if (!o.group.visible || o.hand) return; this.settle(b); b.carry(this.raining(b), { open: true }); o.carry(id); o.take(['letter', 'papers', 'book', 'photo'].includes(id) ? 'open' : 'hold', 0.5); at2(when + dur + 5, () => { if (o.item === id) { this.settle(o); o.carry(this.raining(o), { open: true }); } }); }); return 1.7; }
         at(when + dur + 1.4, () => { if (this.keep?.(id)) return; this.settle(b); if (k === 'give' || !['bouquet', 'umbrella'].includes(id)) b.carry(this.raining(b), { open: true }); }); return id ? 1.25 : 0.5; }

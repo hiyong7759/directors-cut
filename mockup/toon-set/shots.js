@@ -45,7 +45,7 @@ export function solve(shot, film) {
   box.clampPoint(pos, pos); if (!inside) box.set(V(-12, 0.12, -9), V(12, 7, 11)); if (adj.pos) { pos.set(...adj.pos); box.clampPoint(pos, pos); } if (adj.turn || adj.tilt || adj.zoom) { const s = new T.Spherical().setFromVector3(pos.clone().sub(at)); s.theta += adj.turn || 0; s.phi = T.MathUtils.clamp(s.phi + (adj.tilt || 0), 0.25, 2.1); pos.setFromSpherical(s).add(at); box.clampPoint(pos, pos); fov = T.MathUtils.clamp(fov * (adj.zoom || 1), 8, 75); }
   // 렌즈. 인물 크기는 그대로 두고 카메라를 다가가거나 물려서 배경이 넓거나 좁게 보이게 한다
   if (shot.lens === 'wide' || shot.lens === 'tele') { const from = pos.distanceTo(at), tiny = Math.tan(fov * D / 2) * from; for (const f of shot.lens === 'wide' ? [0.58] : [2.1, 1.7, 1.4, 1.2]) { const q = box.clampPoint(at.clone().addScaledVector(pos.clone().sub(at), Math.max(f, 0.42 / from)), V()); if (f < 1.3 || !blocked(q, aim, stage, cast, skip)) { pos = q; break; } } fov = T.MathUtils.clamp(2 * Math.atan(tiny / pos.distanceTo(at)) / D, 6, 80); blur *= shot.lens === 'wide' ? 0.4 : 1.5; }
-  const track = ['wide', 'place', 'thing', 'back', 'sight'].includes(shot.type) ? null : me; return { pos, at, fov, blur, track, home: track ? me.headAt() : null };
+  const track = ['wide', 'place', 'thing', 'back', 'sight'].includes(shot.type) ? null : me; return { pos, at, fov, blur, track, home: track ? me.headAt() : null, top: inside ? stage.bounds.max[1] : 99 };
 }
 /** 컷이 시작된 뒤 k(0~1)만큼 지났을 때의 카메라 */
 export function moved(view, move, k, t) {
@@ -54,7 +54,7 @@ export function moved(view, move, k, t) {
   if (move === 'in') pos.addScaledVector(d, 0.2 * e); if (move === 'out') pos.addScaledVector(d, -0.22 * e + 0.06); if (move === 'slide') { const s = V(d.z, 0, -d.x).normalize().multiplyScalar(d.length() * 0.2 * (e - 0.5)); pos.add(s); } if (move === 'rise') { pos.y += 1.1 * e; pos.z += 0.5 * e; at.y += 0.35 * e; }
   let fov = view.fov; if (move === 'down') { pos.y += 1.0 * (1 - e); pos.z += 0.45 * (1 - e); } if (move === 'around') { d.negate().applyAxisAngle(V(0, 1, 0), 0.42 * (e - 0.5)); pos.copy(at).add(d); } if (move === 'lens') fov *= 1 - 0.3 * e;
   if (move === 'hand') { const w = (a, b) => Math.sin(t * a + b) * 0.6 + Math.sin(t * a * 1.7 + b * 2) * 0.4, r = d.length() * 0.0075; pos.add(V(w(1.3, 0) * r, w(1.7, 1) * r, 0)); at.add(V(w(1.1, 2) * r * 1.5, w(1.9, 3) * r * 1.2, 0)); }
-  return { pos, at, fov, blur: view.blur };
+  pos.y = Math.min(pos.y, view.top ?? 99); return { pos, at, fov, blur: view.blur };
 }
 
 const HEAT = { cry: 1, angry: 0.95, alive: 0.85, hold: 0.8, swallow: 0.8, mask: 0.62, flutter: 0.6, lie: 0.55, doubt: 0.55, low: 0.55, truly: 0.45, happy: 0.35, bright: 0.3, plain: 0.2 };
