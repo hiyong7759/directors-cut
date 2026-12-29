@@ -16,10 +16,10 @@ const HALVES = ['BRW_Surprised', 'BRW_Angry', 'MTH_Fun', 'MTH_Sorrow'];
 // 부위마다 움직이는 빠르기. 눈이 먼저, 눈썹이 다음, 입과 고개가 늦게 따라와야 한 번에 바뀌는 가면처럼 보이지 않는다
 const SPEED = { eye: 13, brow: 8, lip: 7, talk: 22, head: 8.5, body: 5.5, gaze: 20, slow: 1.2 };
 // 고개와 몸은 무게가 있어서 천천히 떠나고 천천히 멈춘다. 몸통은 고개보다 늦게 따라온다
-const HEAVY = { yaw: 'head', pitch: 'head', roll: 'head', lean: 'body', shoulder: 'body', hand: 'head', fist: 'head' };
+const HEAVY = { turn: 'body', shift: 'body', yaw: 'head', pitch: 'head', roll: 'head', lean: 'body', shoulder: 'body', hand: 'head', fist: 'head' };
 /** 배우마다 다른 얼굴 손질 */
 export const LOOKS = { man: { chin: 0.009, eye: 0.95, mouth: [1.24, 1.2], nose: 1.8, sheen: 1, bulky: 1 }, woman: { chin: 0.0075, round: 0.0028, eye: 0.91, mouth: [1.3, 1.22], nose: 1.8, face: [1, 0.955, 0.965], body: [1, 1.05, 1.13], back: '#7d5350' } };
-const REST = { yaw: 0, pitch: 0, roll: 0, lean: 0, shoulder: 0, lookX: 0, lookY: 0, blush: 0, tear: 0, shake: 0, wet: 0, fist: 0, hand: 0, breath: 1, blink: 1, dart: 1 };
+const REST = { turn: 0, shift: 0, yaw: 0, pitch: 0, roll: 0, lean: 0, shoulder: 0, lookX: 0, lookY: 0, blush: 0, tear: 0, shake: 0, wet: 0, fist: 0, hand: 0, breath: 1, blink: 1, dart: 1 };
 
 /** 안쪽 머리만 회색으로 칠해져 있어 다른 사람 머리처럼 보인다. 색이 없는 어두운 부분을 머리 색으로 물들인다 */
 function warm(map, color) {
@@ -241,7 +241,7 @@ export class Actor {
   stance(fist = 0) {
     const f = this.vrm.meta.metaVersion === '0' ? 1 : -1, B = this.look.bulky ? 1 : 0, sway = Math.sin(this.t * 0.42 + this.tempo) * 0.012;
     for (const [s, d] of [['left', 1], ['right', -1]]) {
-      const own = ((this.tempo * 7 + (d > 0 ? 3 : 0)) % 5) / 5; this.bone(`${s}UpperArm`).rotation.set(0.04 + f * 0.05 * own, 0, d * f * (1.38 - B * 0.09 + d * sway)); this.bone(`${s}LowerArm`).rotation.set(0, -d * f * (0.3 + 0.16 * own + fist * 0.12), d * f * 0.05); this.bone(`${s}Hand`).rotation.set(0, -d * f * 0.06, d * f * 0.08); this.curl(s, 0.28 + fist * 0.9, 0.42 + fist * 0.8);
+      const own = ((this.tempo * 7 + (d > 0 ? 3 : 0)) % 5) / 5; this.bone(`${s}UpperArm`).rotation.set(0.04 + f * 0.05 * own, 0, d * f * (1.38 - (this.look.coat ?? B) * 0.09 + d * sway)); this.bone(`${s}LowerArm`).rotation.set(0, -d * f * (0.3 + 0.16 * own + fist * 0.12), d * f * 0.05); this.bone(`${s}Hand`).rotation.set(0, -d * f * 0.06, d * f * 0.08); this.curl(s, 0.28 + fist * 0.9, 0.42 + fist * 0.8);
     }
   }
   /** 손가락을 굽힌다. 0 펴기, 1 주먹. index 집게손가락, rest 나머지 */
@@ -273,10 +273,10 @@ export class Actor {
   move(dt) {
     const b = this.body, S = T.MathUtils.smootherstep, near = (k, to, secs) => { b[k] += T.MathUtils.clamp(to - b[k], -dt / secs, dt / secs); }; near('sit', b.toSit, 0.9); near('walk', b.toWalk, 0.4); const sit = S(b.sit, 0, 1), walk = S(b.walk, 0, 1), { leg, shin, foot, hips } = this.sizes, big = this.root.scale.x, wide = 0.40, cycle = 4 * leg * Math.sin(wide) * 0.86; b.stride += (dt * (b.pace || this.pace)) / big / cycle;
     const w = b.stride * Math.PI * 2, knee = b.drop > 0 ? hips - b.drop - this.sizes.gap : hips, rise = T.MathUtils.clamp((foot + shin * 0.985 - knee) / (leg - shin), 0, 0.16), ahead = Math.acos(T.MathUtils.clamp((knee + rise * (leg - shin) - foot) / shin, 0.35, 1)), hip = this.bone('hips'), bow = Math.sin(Math.PI * sit) * 0.5, idle = Math.sin(this.t * 0.31 + this.tempo) * (1 - sit) * (1 - walk);
-    hip.position.set(this.home.x + this.front * (idle * 0.008), this.home.y - b.drop * sit - walk * (0.018 + 0.016 * Math.cos(w * 2)), this.home.z); hip.rotation.set(0, Math.sin(w) * 0.07 * walk, idle * 0.012); this.bone('spine').rotation.x += this.front * (bow * 0.75 + walk * 0.03); this.bone('chest').rotation.y -= Math.sin(w) * 0.12 * walk;
+    const lean = this.now.shift * (1 - sit) * (1 - walk), aside = lean * 0.022; hip.position.set(this.home.x + this.front * (idle * 0.008) + aside, this.home.y - b.drop * sit - walk * (0.018 + 0.016 * Math.cos(w * 2)), this.home.z); hip.rotation.set(0, Math.sin(w) * 0.07 * walk, idle * 0.012 - lean * 0.03); this.bone('spine').rotation.x += this.front * (bow * 0.75 + walk * 0.03); this.bone('chest').rotation.y -= Math.sin(w) * 0.12 * walk;
     for (const [s, d] of [['left', 1], ['right', -1]]) {
       const p = w + (d > 0 ? 0 : Math.PI), swing = Math.sin(p), lift = Math.max(0, Math.cos(p)), out = this.look.bulky ? 0.13 : 0.03, thigh = -wide * swing * 0.92 - 0.10 * lift, bend = 0.10 + 0.95 * lift ** 1.4 * (swing < 0.6 ? 1 : 1 - (swing - 0.6) * 1.2);
-      const upper = this.bone(`${s}UpperLeg`), lower = this.bone(`${s}LowerLeg`), sole = this.bone(`${s}Foot`), a = thigh * walk * (1 - sit) - (Math.PI / 2 + rise) * sit, c = bend * walk * (1 - sit) + (Math.PI / 2 + rise - ahead) * sit; upper.rotation.set(-a, 0, d * -this.front * (out * sit + 0.02 * (1 - walk))); lower.rotation.set(-c, 0, 0); sole.rotation.set((a + c) * (sit + 0.75 * walk * (1 - sit)), 0, 0);
+      const upper = this.bone(`${s}UpperLeg`), lower = this.bone(`${s}LowerLeg`), sole = this.bone(`${s}Foot`), a = thigh * walk * (1 - sit) - (Math.PI / 2 + rise) * sit, c = bend * walk * (1 - sit) + (Math.PI / 2 + rise - ahead) * sit; upper.rotation.set(-a, 0, d * -this.front * (out * sit + 0.02 * (1 - walk)) + lean * 0.03 - (aside / leg)); /* 체중을 옮겨도 발은 제자리에 둔다 */ lower.rotation.set(-c, 0, 0); sole.rotation.set((a + c) * (sit + 0.75 * walk * (1 - sit)), 0, 0);
       const arm = this.bone(`${s}UpperArm`); if (walk > 0.001) { const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -swing * 0.42 * walk); arm.quaternion.premultiply(q); this.bone(`${s}LowerArm`).rotation.y += d * this.front * 0.10 * walk * (1 - swing); }
       const want = b[`${s}_`]; near(s, want ? 1 : 0, 0.7); if (want) b[`${s}Last`] = want; if (b[s] > 0.001 && b[`${s}Last`]) this.reach(b[s], b[`${s}Last`], s, `${s}Pose`); else this.hands[`${s}Pose`] = null;
     }
@@ -297,7 +297,7 @@ export class Actor {
     // 손목만 비틀면 소매가 꼬이므로 비트는 몫의 절반은 아래팔이 맡는다
     const ax = hand.position.clone().normalize(), q = hand.quaternion, twist = 2 * Math.atan2(V(q.x, q.y, q.z).dot(ax), q.w), half = Q().setFromAxisAngle(ax, Math.atan2(Math.sin(twist), Math.cos(twist)) * 0.5); low.quaternion.multiply(half); hand.quaternion.premultiply(half.invert());
     // 손이 다른 자리로 갈 때는 있던 자리에서부터 이어서 움직인다
-    const e = T.MathUtils.smoothstep(amount, 0, 1); if (mine.pose && mine.place !== place) mine.carry = { at: this.t, from: mine.pose }; const c = mine.carry ? T.MathUtils.smootherstep((this.t - mine.carry.at) / (keep.endsWith('Act') ? 0.42 : 0.75), 0, 1) : 1;
+    const e = T.MathUtils.smoothstep(amount, 0, 1); if (mine.pose && mine.place !== place) mine.carry = { at: this.t, from: mine.pose }; const c = mine.carry ? T.MathUtils.smootherstep((this.t - mine.carry.at) / (keep.endsWith('Act') ? 0.52 : 0.75), 0, 1) : 1;
     if (c < 1) [up, low, hand].forEach((bone, i) => bone.quaternion.copy(mine.carry.from[i].clone().slerp(bone.quaternion, c))); else mine.carry = null;
     mine.place = place; mine.pose = [up, low, hand].map((b) => b.quaternion.clone()); [up, low, hand].forEach((bone, i) => bone.quaternion.copy(rest[i].slerp(bone.quaternion, e)));
     const thumb = this.bone(`${side}ThumbProximal`) || this.bone(`${side}ThumbMetacarpal`); if (thumb && !P.open) thumb.rotation.set(0, (this.vrm.meta.metaVersion === '0' ? 1 : -1) * -0.75 * e * m, 0); // 엄지를 모아야 눈을 찌르지 않는다
@@ -313,18 +313,19 @@ export class Actor {
    *  wait 목소리가 나오기까지 남은 시간(초). 이미 나오고 있으면 0보다 작게 준다. toward 상대 얼굴 쪽 각도 { yaw, pitch }나 그것을 돌려주는 함수, hold 물건을 든 손('right', 'left', 'both'), voice를 주면 그때 맞춰 입도 움직인다 */
   play(score, { wait = 0, toward, hold, voice } = {}) {
     const zero = this.t + wait, marks = score?.marks || []; let i = 0, face = null, eyes = null; for (; i < marks.length && zero + marks[i].at < this.t - 0.12; i++) { if (marks[i].face) face = marks[i]; if (marks[i].gaze) eyes = marks[i].gaze; } // 늦게 받은 연기는 지나간 몸짓을 되풀이하지 않고 지금 표정부터 잇는다
-    this.part = { marks, i, zero, hold, eyes: eyes || this.part?.eyes || '상대', toward: toward || this.part?.toward || { yaw: 0, pitch: 0 }, mood: this.part?.mood || null, side: this.random() < 0.5 ? -1 : 1 }; if (face) this.mark({ ...face, hand: null, move: null }); if (voice) this.say(voice, { wait });
+    this.part = { marks, i, zero, hold, eyes: eyes || this.part?.eyes || '상대', toward: toward || this.part?.toward || { yaw: 0, pitch: 0 }, mood: this.part?.mood || null, shift: this.part?.shift ?? this.random() * 2 - 1, side: this.random() < 0.5 ? -1 : 1 }; if (face) this.mark({ ...face, hand: null, move: null }); if (voice) this.say(voice, { wait });
     return this;
   }
   mark(m) {
     const P = this.part; if (m.gaze && m.gaze !== P.eyes) { P.eyes = m.gaze; if (m.gaze !== '상대') P.side = -P.side; if (this.t - this.blinkAt > 0.9 && this.random() < 0.6) { this.blinkAt = this.t + 0.02; this.nextBlink = Math.max(this.nextBlink, this.t + 1.4); } }
-    if (m.face) { P.mood = m; this.cue({ face: m.face, body: m.body, quick: m.quick, quiet: true }, true); } if (m.blink) this.blinkAt = this.t; if (m.gulp) this.gulpAt = this.t; for (const b of m.move || []) this.beat(b); if (m.hand) this.arms.start(m.hand, P.hold, this.random());
+    if (m.face) { if (this.random() < 0.55) P.shift = this.random() * 2 - 1; P.mood = m; this.cue({ face: m.face, body: m.body, quick: m.quick, quiet: true }, true); } if (m.blink) this.blinkAt = this.t; if (m.gulp) this.gulpAt = this.t; for (const b of m.move || []) this.beat(b); if (m.hand) this.arms.start(m.hand, P.hold, this.random());
   }
   /** 시간표를 읽어 나가며 고개와 눈을 상대나 딴 곳으로 보낸다. 눈이 먼저 가고 고개는 덜, 늦게 간다 */
   direct() {
     const P = this.part; while (P.i < P.marks.length && P.zero + P.marks[P.i].at <= this.t) this.mark(P.marks[P.i++]);
     const to = typeof P.toward === 'function' ? P.toward() : P.toward, m = P.mood?.body || {}, g = this.goal, s = P.side, away = { 상대: [0, 0, 0, 0], 아래: [s * 3, 7, s * 6, 24], 옆: [s * 9, 2, s * 25, 5], 위: [s * 5, -6, s * 12, -17], 먼곳: [s * 13, -1, s * 20, -2], 손: [0, 9, -4, 30] }[P.eyes] || [0, 0, 0, 0];
-    g.yaw = (m.yaw || 0) + to.yaw * 0.74 + away[0]; g.pitch = Math.min(13, (m.pitch || 0) + to.pitch * 0.55 + away[1]); // 얼굴이 가려질 만큼 숙이지는 않는다
+    g.shift = P.shift; g.turn = to.yaw * 0.3 + (m.turn || 0) * (Math.sign(to.yaw) || s); g.yaw = (m.yaw || 0) + to.yaw * 0.74 + away[0] - g.turn; // 몸통도 상대 쪽으로 열리거나 돌아선다
+    g.pitch = Math.min(11, (m.pitch || 0) + to.pitch * 0.55 + away[1]); // 얼굴이 가려질 만큼 숙이지는 않는다
     g.lookX = away[2]; g.lookY = away[3]; if (P.eyes === '먼곳') g.dart = 0; P.lock = P.eyes === '상대' ? to : null;
   }
   /** 녹음된 목소리에 입을 맞춘다. 언제 어느 말을 하는지와 그때그때의 소리 크기는 목소리를 만들 때 적어 두었다 */
@@ -348,7 +349,7 @@ export class Actor {
     const nextWord = v?.words.find((w) => said < w.to), inhale = v && nextWord && said < nextWord.from && nextWord.from - said < 0.6 ? 1 : 0; this.gasp = go(this.gasp || 0, inhale, inhale ? 9 : 3); if (inhale) sound.a = 0.1;
     for (const k of ['a', 'i', 'u', 'e', 'o']) this.talk[k] = go(this.talk[k] || 0, sound[k] || 0, SPEED.talk);
     const open = Math.max(...Object.values(this.talk)); this.open = open; this.force = go(this.force || 0, loud, 5);
-    if (this.part) { n = { ...n }; for (const k in add) if (k in n) n[k] += add[k]; n.pitch = Math.min(20, n.pitch); n.pitch += this.force * 2.2; n.lean += this.force * 1.2; const L = this.part.lock, near = (v, m) => T.MathUtils.clamp(v, -m, m); if (L) { n.lookX += near((L.yaw - n.yaw) * 1.5, 30); n.lookY += near((L.pitch - n.pitch - n.lean * 0.5) * 1.3, 22); } } // 고개를 끄덕이거나 숙여도 눈은 상대에게 남는다
+    if (this.part) { n = { ...n }; for (const k in add) if (k in n) n[k] += add[k]; n.pitch = Math.min(16, n.pitch); n.pitch += this.force * 2.2; n.lean += this.force * 1.2; const L = this.part.lock, near = (v, m) => T.MathUtils.clamp(v, -m, m); if (L) { n.lookX += near((L.yaw - n.yaw - n.turn) * 1.5, 30); n.lookY += near((L.pitch - n.pitch - n.lean * 0.5) * 1.3, 22); } } // 고개를 끄덕이거나 숙여도 눈은 상대에게 남는다
     for (const k in this.face) { const s = k.startsWith('brow') ? SPEED.brow : k.startsWith('eye') || k === 'dull' ? SPEED.eye : SPEED.lip; this.face[k] = go(this.face[k], this.want[k] || 0, s); }
 
     if (t > this.nextBlink) { this.blinkAt = t; this.nextBlink = t + (1.6 + this.random() * 3) / Math.max(0.15, n.blink); }
@@ -359,7 +360,7 @@ export class Actor {
     const me = t + this.tempo, wave = (a, b2) => Math.sin(me * a) * 0.6 + Math.sin(me * b2 + 1.7) * 0.4, shiver = n.shake * (Math.sin(t * 47) * 0.5 + Math.sin(t * 31 + 1) * 0.5), breath = Math.sin(t * 1.7 * n.breath + this.tempo), D = Math.PI / 180, F = this.front; // 옛 형식 배우는 뼈의 앞이 거꾸로라, 숙이는 방향에 앞(F)을 곱해야 앞으로 숙는다
 
     const deep = 0.012 * (0.6 + 0.4 * n.breath), g1 = (t - this.gulpAt) / 0.55, gulp = g1 > 0 && g1 < 1 ? Math.sin(Math.PI * g1) : 0; // 울음이나 화를 삼킬 때 목이 한 번 움직인다
-    this.bone('spine').rotation.set(F * (n.lean * 0.5) * D, 0, wave(0.5, 0.83) * 0.006); this.bone('chest').rotation.set(F * ((n.lean * 0.4) * D - breath * deep - this.gasp * 0.035), n.yaw * 0.12 * D, 0);
+    this.bone('spine').rotation.set(F * (n.lean * 0.5) * D, n.turn * 0.45 * D, wave(0.5, 0.83) * 0.006 + n.shift * 0.03); this.bone('chest').rotation.set(F * ((n.lean * 0.4) * D - breath * deep - this.gasp * 0.035), (n.yaw * 0.12 + n.turn * 0.55) * D, n.shift * 0.012);
     this.bone('neck').rotation.set(F * ((n.pitch * 0.45) * D + breath * deep * 0.5), n.yaw * 0.4 * D, n.roll * 0.4 * D); this.bone('head').rotation.set(F * (n.pitch * 0.55 + wave(0.7, 1.13) * 0.5 + open * -1.4 + gulp * 3.2 - this.gasp * 1.2) * D, (n.yaw * 0.48 + wave(0.43, 0.9) * 0.7) * D + shiver * 0.004, (n.roll * 0.6 + wave(0.37, 0.71) * 0.4) * D);
     for (const [s, d] of [['left', 1], ['right', -1]]) { const m = this.bone(`${s}Shoulder`); if (m) m.rotation.z = d * (this.vrm.meta.metaVersion === '0' ? -1 : 1) * (n.shoulder * 0.12 + (breath * 0.5 + 0.5) * 0.02 + shiver * 0.01 + this.gasp * 0.05); }
     this.stance(n.fist); for (const s of ['left', 'right']) (this.bone(`${s}ThumbProximal`) || this.bone(`${s}ThumbMetacarpal`))?.rotation.set(0, 0, 0); this.move(dt); if (n.hand > 0.01) this.reach(n.hand, this.place, 'right', 'act'); else this.hands.act = null; this.arms.step(dt);

@@ -15,19 +15,31 @@ const G = {
   이마: { from: 'head', a: [-0.16, -0.05, 0.14], b: [-0.125, 0.02, 0.075], finger: [0.3, 1, 0.05], palm: [0.85, -0.1, -0.5], pole: [-0.8, -1, 0.2], curl: [0.25, 0.3], touch: true, rub: 0.006, body: [{ k: 'pitch', by: 8 }] },
   눈물닦기: { from: 'head', a: [-0.07, -0.02, 0.13], b: [-0.105, -0.035, 0.105], finger: [0.75, 0.65, 0], palm: [0.1, -0.2, -1], pole: [-0.7, -1, 0.2], curl: [0.55, 0.8], touch: true, rub: 0.015 },
   내젓기: { from: 'chest', a: [-0.17, -0.02, 0.26], b: [-0.13, 0.03, 0.31], finger: [0.1, 1, 0.35], palm: [0, -0.3, 1], pole: [-0.8, -1, -0.1], open: true, curl: [0.1, 0.2], wave: 0.06 },
+  손내밀기: { from: 'chest', a: [-0.13, -0.08, 0.26], b: [-0.08, -0.02, 0.46], finger: [0.05, 0.12, 1], palm: [0.35, 0.9, 0], pole: [-0.8, -1, -0.2], open: true, curl: [0.1, 0.3] },
+  내려치기: { from: 'chest', a: [-0.17, 0.12, 0.27], b: [-0.15, -0.12, 0.33], finger: [0.25, -0.1, 1], palm: [0.75, -0.65, 0], pole: [-1, -0.5, -0.2], curl: [1.1, 1.15] },
+  팔짱: { from: 'chest', a: [-0.04, -0.09, 0.24], b: [0.075, -0.02, 0.165], fat: [0.075, -0.02, 0.195], finger: [0.95, 0.25, -0.15], palm: [0, -0.3, -1], pole: [-1, -0.7, 0.2], curl: [0.2, 0.25], both: 1, touch: true, stay: true, left: { a: [-0.03, -0.12, 0.27], b: [0.07, -0.055, 0.195], fat: [0.07, -0.055, 0.225], finger: [0.95, 0.2, -0.25] } },
+  허리: { from: 'hips', a: [-0.23, 0.08, 0.08], b: [-0.15, 0.075, 0.035], fat: [-0.185, 0.08, 0.04], finger: [0.5, -0.6, 0.6], palm: [0.85, 0.1, -0.5], pole: [-1, -0.35, -0.7], curl: [0.3, 0.4], both: 0.4, touch: true, stay: true },
+  손맞잡기: { from: 'hips', a: [-0.13, 0.04, 0.18], b: [-0.055, 0.0, 0.15], fat: [-0.055, 0.0, 0.175], finger: [0.85, -0.55, 0.1], palm: [0.1, 0, -1], pole: [-1, 0, -0.35], curl: [0.35, 0.45], both: 1, touch: true, stay: true, left: { b: [-0.065, 0.025, 0.175], fat: [-0.065, 0.025, 0.2], finger: [0.8, -0.6, 0.1] } },
+  턱: { from: 'head', a: [-0.12, -0.17, 0.16], b: [-0.055, -0.115, 0.095], fat: [-0.06, -0.125, 0.115], finger: [0.62, 0.7, -0.35], palm: [0.35, 0.1, -0.95], pole: [-0.45, -1, 0.2], curl: [0.45, 0.85], touch: true },
+  머리쓸기: { from: 'head', a: [-0.17, 0.0, 0.13], b: [-0.125, 0.085, 0.05], finger: [0.5, 0.75, -0.5], palm: [0.8, -0.35, -0.45], pole: [-0.9, -0.8, 0.2], curl: [0.2, 0.3], touch: true, rub: 0.02 },
 };
+/** 방금 한 손짓을 또 하면 기계처럼 보인다. 그때 대신 쓸 손짓 */
+const ELSE = { 가슴: ['손맞잡기', '펴보이기', '목'], 펴보이기: ['강조', '손내밀기'], 가리키기: ['강조', '펴보이기'], 강조: ['펴보이기', '내려치기'], 목: ['손맞잡기', '머리쓸기'], 입: ['가슴', '손맞잡기'], 모으기: ['가슴', '손내밀기'], 이마: ['머리쓸기', '손맞잡기'], 내젓기: ['막기', '펴보이기'], 으쓱: ['펴보이기'], 턱: ['팔짱'] };
 export const GESTURES = [...Object.keys(G), '주먹'];
 const S = T.MathUtils.smoothstep, V = (a) => new T.Vector3(...a);
 
 /** 배우의 두 팔에 걸린 손짓을 맡는다 */
 export class Hands {
-  constructor(actor) { this.actor = actor; this.arm = { right: { up: 0 }, left: { up: 0 } }; }
-  clear() { for (const s in this.arm) this.arm[s] = { up: 0 }; }
+  constructor(actor) { this.actor = actor; this.done = {}; this.arm = { right: { up: 0 }, left: { up: 0 } }; }
+  clear() { this.done = {}; for (const s in this.arm) this.arm[s] = { up: 0 }; }
   /** busy는 물건을 들고 있어서 쓸 수 없는 손 */
   start({ name, stroke = 0.42, secs = 1.2, size = 1, side = 'right' }, busy, mood) {
-    const g = G[name], now = this.actor.t, free = (s) => busy !== s && busy !== 'both'; if (!g) { if (name === '주먹') for (const s of ['right', 'left']) this.arm[s].fist = now + secs; return; }
+    const now = this.actor.t, low = (k) => this.actor.body.desk && G[k]?.from === 'hips', fresh = (k) => !low(k) && !(now - this.done[k] < 14); // 탁자 앞에서는 손이 이미 탁자 위에 있다
+    if (G[name]?.stay && this.arm.right.name === name && this.arm.right.up > 0.5 && now < this.arm.right.till + 0.3) { for (const s of ['right', 'left']) if (this.arm[s].name === name) this.arm[s].till = Math.max(this.arm[s].till, now + secs); return; } // 팔짱처럼 머무는 손은 풀었다 다시 끼지 않는다
+    if (!fresh(name) && !G[name]?.stay) name = (ELSE[name] || []).find(fresh) || name; if (low(name)) return; this.done[name] = now; const g = G[name], free = (s) => busy !== s && busy !== 'both'; if (!g) { if (name === '주먹') for (const s of ['right', 'left']) this.arm[s].fist = now + secs; return; }
+    const P = this.actor.part, to = P && (typeof P.toward === 'function' ? P.toward() : P.toward), yaw = to ? T.MathUtils.clamp(to.yaw, -60, 60) : 0, aimed = ['가리키기', '손내밀기', '막기', '펴보이기', '강조', '내려치기'].includes(name); if (aimed && Math.abs(yaw) > 8) side = yaw > 0 ? 'left' : 'right'; // 상대가 있는 쪽 손을 쓴다. 반대 손을 쓰면 팔이 몸을 가로지른다
     if (!free(side)) side = side === 'right' ? 'left' : 'right'; if (!free(side)) return; const both = g.both && free('left') && free('right') && (g.both === 1 || mood < g.both), B = this.actor.look.bulky || (name === '목' && this.actor.body.desk), /* 탁자 앞에서는 팔꿈치가 카메라 쪽으로 솟지 않게 목 앞쪽을 만진다 */ reach = g.touch ? 0.92 : 0.8 + 0.2 * Math.min(1.3, size);
-    for (const s of both ? ['right', 'left'] : [side]) { const late = both && s !== side ? 0.05 : 0, a = V(g.a), b = V(B && g.fat ? g.fat : g.b); if (!g.touch) b.lerpVectors(a, b, reach); Object.assign(this.arm[s], { g, a, b, name, from: now + late, stroke: g.touch ? Math.max(0.55, stroke) : stroke, till: now + late + stroke + secs, size, place: { from: this.actor.bone(g.from), at: a.clone(), finger: V(B && g.fatFinger ? g.fatFinger : g.finger), palm: V(g.palm), pole: V(g.pole), open: g.open } }); }
+    for (const s of both ? ['right', 'left'] : [side]) { const late = both && s !== side ? 0.05 : 0, own = s === 'left' && g.left ? { ...g, ...g.left } : g, a = V(own.a), b = V(B && own.fat ? own.fat : own.b); if (!g.touch) b.lerpVectors(a, b, reach); const m = s === 'left' ? -1 : 1, face = ['가리키기', '손내밀기', '막기'].includes(name) ? T.MathUtils.degToRad(yaw * 0.6) * m : 0, around = (v) => v.applyAxisAngle(new T.Vector3(0, 1, 0), face); if (face) around(b); Object.assign(this.arm[s], { g, a, b, name, from: now + late, stroke: g.touch ? Math.max(0.55, stroke) : stroke, till: now + late + stroke + secs, size, place: { from: this.actor.bone(g.from), at: a.clone(), finger: around(V(B && own.fatFinger ? own.fatFinger : own.finger)), palm: around(V(g.palm)), pole: V(g.pole), open: g.open } }); }
     for (const m of g.body || []) this.actor.beat({ ...m, by: m.by * Math.min(1.2, size), secs: secs + stroke });
   }
   step(dt) {
