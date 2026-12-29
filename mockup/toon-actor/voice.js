@@ -14,7 +14,7 @@ export const VOICES = {
   nurse: { mix: { 2: 0.5, 1: 0.5 }, size: 0.99, pace: 1.0 }, schoolgirl: { mix: { 0: 1.2, 2: -0.2 }, size: 1.14, pace: 1.08 },
   detective: { mix: { 4: 1.1, 3: -0.1 }, size: 0.95, pace: 1.05 }, mother: { mix: { 2: 1.15, 0: -0.15 }, size: 0.97, pace: 0.95 },
   auntie: { mix: { 0: 0.6, 3: 0.6, 1: -0.2 }, size: 0.93, pace: 1.1 }, grandma: { mix: { 0: 0.75, 2: 0.35, 4: -0.1 }, size: 0.95, pace: 0.8 },
-  passerby: { mix: { 3: 0.65, 0: 0.35 }, size: 1.09, pace: 1.04 }, child: { mix: { 1: 0.8, 3: 0.2 }, size: 1.24, pace: 0.9 },
+  passerby: { mix: { 3: 0.65, 0: 0.35 }, size: 1.09, pace: 1.04 }, child: { mix: { 1: 0.8, 3: 0.2 }, size: 1.24, pace: 1.06 },
   office: { mix: { 5: 1 }, size: 1.0, pace: 1.03 }, boss: { mix: { 6: 1 }, size: 0.95, pace: 0.92 },
   grandpa: { mix: { 9: 0.6, 5: 0.6, 7: -0.2 }, size: 0.95, pace: 0.8 }, police: { mix: { 7: 1 }, size: 1.03, pace: 1.05 },
   schoolboy: { mix: { 5: 0.7, 7: 0.5, 9: -0.2 }, size: 1.2, pace: 1.08 }, doctor: { mix: { 9: 1 }, size: 1.02, pace: 0.98 },
@@ -33,7 +33,11 @@ const shelf = () => new Promise((ok, no) => { const r = indexedDB.open('director
 const kept = async (mode, run) => { try { const db = await shelf(); return await new Promise((ok, no) => { const t = db.transaction('files', mode), r = run(t.objectStore('files')); t.oncomplete = () => { db.close(); ok(r.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }); } catch { return undefined; } }; // 저장을 막아 둔 브라우저에서는 매번 새로 받는다
 const bytes = (b64) => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
 /** 모델은 글자로 바꿔 자바스크립트 파일에 담겨 있다. 바로 받을 수 없는 화면에서는 스크립트로 불러온다 */
-async function piece(url) { try { const r = await fetch(url); if (r.ok) { const s = await r.text(); return bytes(s.slice(s.indexOf('"') + 1, s.lastIndexOf('"'))); } } catch { /* 아래에서 다시 */ } return bytes((await import(url)).default); }
+let direct = true; // 바로 받기가 한 번 막히면 그다음부터는 시도하지 않는다
+async function piece(url) {
+  if (direct) { try { const r = await fetch(url); if (r.ok) { const s = await r.text(); return bytes(s.slice(s.indexOf('"') + 1, s.lastIndexOf('"'))); } } catch { direct = false; } }
+  try { return bytes((await import(url)).default); } catch { return bytes((await import(url.replace(NPM, 'https://unpkg.com/'))).default); }
+}
 async function collect(onBytes) {
   const out = {}; let got = 0; const more = (n) => { got += n; onBytes?.(Math.min(got, TOTAL), TOTAL); };
   for (const [name, parts] of Object.entries(FILES)) {
@@ -99,6 +103,7 @@ async function recall(key, run) { const at = `take${TAKE}/${key}`, had = await k
 async function make(who, line, tone, before, seed) {
   const v = VOICES[who], m = TONES[tone] || TONES.plain, said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!v || !/[가-힣a-z0-9]/i.test(said)) return null; await prepare();
   const soft = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|를 지)|크게|고함|외치|외친/.test(before) ? 1.25 : 1, text = (m.lead || '') + readable(said).replace(/[.!]+$/, (e) => (m.end && e.length < 3 ? m.end : e)), hash = [...`${who}${line}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + seed;
-  const { sound, rate } = await call('speak', [text, { mix: v.mix, size: v.size * (m.size || 1), pace: v.pace * (m.pace || 1) }, { seed: hash }]), x = trim(sound, rate, (m.gain || 1) * soft), env = level(x, rate / 30), top = Math.max(...env);
+  const high = v.size * (m.size || 1); // 모델에게 너무 느리게 시키면 낱말을 되풀이해서 바닥을 둔다
+  const { sound, rate } = await call('speak', [text, { mix: v.mix, size: high, pace: Math.max(0.74 * high, v.pace * (m.pace || 1)) }, { seed: hash }]), x = trim(sound, rate, (m.gain || 1) * soft), env = level(x, rate / 30), top = Math.max(...env);
   return { audio: wav(x, rate), secs: +(x.length / rate).toFixed(2), heard: 0, words: spans(x, rate, said), loud: env.map((e) => +(e / top).toFixed(2)) };
 }

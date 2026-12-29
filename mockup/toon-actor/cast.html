@@ -21,6 +21,10 @@
     <div class="row">
       <div class="pick" id="shots" role="group" aria-label="카메라 거리"><button data-shot="close" aria-pressed="false">얼굴</button><button data-shot="bust" aria-pressed="false">가슴</button><button data-shot="full" aria-pressed="true">전신</button></div>
     </div>
+    <h2>목소리</h2>
+    <div class="tags"><button id="hello">인사 듣기</button><button id="voice">직접 쓴 대사 말하게 하기 (처음 한 번 145MB 받기)</button></div>
+    <form id="write" hidden><input id="line" maxlength="120" aria-label="대사" placeholder="배우에게 시킬 대사" value="오늘 촬영, 느낌이 좋은데요?"><select id="tone" aria-label="말투"></select><button>말하기</button></form>
+    <p id="voicing" role="status"></p>
     <h2>자세</h2>
     <div class="tags" id="poses"></div>
     <h2>연기</h2>
