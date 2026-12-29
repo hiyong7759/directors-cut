@@ -2,7 +2,7 @@
 배우마다 기준 목소리(casting/man.wav, woman.wav)를 하나 두고 그 목소리로만 말하게 한다. 장면마다 새로 만들면 다른 사람처럼 들린다.
 쓰는 법 (pip install voxcpm transformers librosa, ffmpeg 필요)
   python voices.py cast man 3        기준 목소리 후보를 만든다. 마음에 드는 것을 casting/man.wav 로 옮긴다
-  python voices.py take 1 2 3        두 배우의 모든 대사를 번호(씨앗)마다 한 번씩 읽는다. 상대 말은 첫 번호로만 읽는다. 결과는 takes/ 에 쌓인다
+  python voices.py take 1 2 3        두 배우의 모든 대사를 번호(씨앗)마다 한 번씩 읽는다. 상대 말은 첫 번호로만 읽는다. 뒤에 man-mask 처럼 이름을 붙이면 그 대사만 읽는다. 결과는 takes/ 에 쌓인다
   python voices.py check             받아쓰기로 발음을 검사하고 길이와 높이를 잰다. takes/check.json 에 남긴다
   python voices.py keep              PICK에 적은 것(없으면 발음이 맞는 첫 번째)을 voices/ 에 넣고 입 모양 시간표를 만든다"""
 import json, os, pathlib, re, subprocess, sys
@@ -18,7 +18,7 @@ VOICE = {
 # 장면: 상대 말, 상대 말투, 내 말, 내 말투, 내 소리 크기
 LINES = {
     'truly': ('미안, 많이 기다렸지?', 'slightly out of breath, apologetic, casual', '아니야, 괜찮아. 나도 방금 왔어.', 'smiling warmly, relaxed, gentle and fond, speaking to someone they like', .85),
-    'mask': ('너 진짜 괜찮은 거 맞아?', 'worried, quiet, careful', '어, 괜찮아. 진짜로.', 'forcing a bright smile while hurting inside, slightly too quick, voice thin and strained', .8),
+    'mask': ('너 진짜 괜찮은 거 맞아?', 'worried, quiet, careful', '어, 괜찮아. 진짜로.', 'forcing a small smile while hurting inside, light but unsteady, soft natural speaking pitch', .8),
     'hold': ('야… 너 울어?', 'surprised, soft, worried', '아냐, 괜찮아… 괜찮아.', 'holding back tears, voice trembling and breaking, choked up, very quiet', .65),
     'swallow': ('아 맞다, 까먹었다. 화났어?', 'oops, careless, casual', '아니. 괜찮아.', 'suppressing anger, cold, low, flat, slow, clipped', .8),
     'flutter': ('너 오늘 좀 달라 보인다?', 'playful, teasing, curious', '뭐가. 뭘 그렇게 빤히 봐.', 'flustered and shy, pretending to be annoyed, mumbling softly', .75),
@@ -26,7 +26,11 @@ LINES = {
     'doubt': ('어제? 그냥 집에 있었지.', 'casual, slightly evasive', '아, 그래? 집에… 있었구나.', 'suspicious, slow, knowing, quiet, unconvinced', .8),
     'alive': ('나 왔어.', 'quiet, tired, gentle', '너… 너 진짜 살아 있었어?', 'overwhelmed with relief, in disbelief, crying, breathless, voice shaking', .85),
 }
-PICK = {}  # 'man-hold': 2 처럼 고른 씨앗을 적는다
+# 고른 것. 발음이 맞는 것 가운데 배우의 원래 높이에서 덜 벗어난 것으로 골랐다. 받아쓰기는 짧은 "어"와 되풀이한 "너"를 자주 빠뜨려서 그 둘은 소리 모양으로 확인했다
+PICK = {
+    'man-truly': 1, 'man-mask': 3, 'man-hold': 1, 'man-swallow': 3, 'man-flutter': 3, 'man-lie': 1, 'man-doubt': 3, 'man-alive': 1, 'man-alive-heard': 5,
+    'woman-truly': 2, 'woman-mask': 2, 'woman-hold': 3, 'woman-swallow': 3, 'woman-flutter': 3, 'woman-lie': 1, 'woman-doubt': 2, 'woman-alive': 1, 'woman-alive-heard': 5, 'woman-hold-heard': 5, 'woman-lie-heard': 4,
+}
 OTHER = {'man': 'woman', 'woman': 'man'}
 letters = lambda s: re.sub('[^가-힣]', '', s)
 
@@ -43,13 +47,13 @@ def read(model, path, how, text, seed, like=None):
     sf.write(path, x, model.tts_model.sample_rate); print(path.name, round(len(x) / model.tts_model.sample_rate, 2), flush=True)
 
 
-def take(seeds):
+def take(seeds, only):
     model = actor_model()
     for seed in seeds:
         for who in VOICE:
             for k, (heard, tone, line, how, _) in LINES.items():
-                read(model, TAKES / f'{who}-{k}-{seed}.wav', how, line, seed, CAST / f'{who}.wav')
-                if seed == seeds[0]: read(model, TAKES / f'{who}-{k}-heard-{seed}.wav', tone, heard, seed, CAST / f'{OTHER[who]}.wav')
+                for name, text, manner, voice in ((f'{who}-{k}', line, how, who), (f'{who}-{k}-heard', heard, tone, OTHER[who])):
+                    if name in only if only else (voice == who or seed == seeds[0]): read(model, TAKES / f'{name}-{seed}.wav', manner, text, seed, CAST / f'{voice}.wav')
 
 
 def check():
@@ -57,13 +61,15 @@ def check():
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
     ear, model = WhisperProcessor.from_pretrained(LISTENER), WhisperForConditionalGeneration.from_pretrained(LISTENER, torch_dtype=torch.float32)
     file = TAKES / 'check.json'; done = json.loads(file.read_text()) if file.exists() else {}
-    for f in sorted(TAKES.glob('*.wav')):
-        if f.stem in done: continue
-        who, k, *rest = f.stem.split('-'); want = LINES[k][0 if rest[0] == 'heard' else 2]; x, _ = librosa.load(f, sr=16000)
-        r = model.generate(ear(x, sampling_rate=16000, return_tensors='pt').input_features, language='ko', task='transcribe', return_timestamps=True, return_token_timestamps=True, max_new_tokens=60)
-        text = ear.batch_decode(r['sequences'], skip_special_tokens=True)[0].strip(); f0, on, _ = librosa.pyin(x, fmin=65, fmax=600, sr=16000); f0 = f0[on]
-        done[f.stem] = {'text': text, 'ok': letters(text) == letters(want), 'secs': round(len(x) / 16000, 2), 'pitch': round(float(np.median(f0))) if len(f0) else 0, 'range': round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 1) if len(f0) else 0}
-        print(f.stem, done[f.stem], flush=True); file.write_text(json.dumps(done, ensure_ascii=False, indent=1))
+    todo = [f for f in sorted(TAKES.glob('*.wav')) if f.stem not in done]
+    for i in range(0, len(todo), 8):
+        batch = todo[i:i + 8]; sounds = [librosa.load(f, sr=16000)[0] for f in batch]
+        r = model.generate(ear(sounds, sampling_rate=16000, return_tensors='pt').input_features, language='ko', task='transcribe', max_new_tokens=60)
+        for f, x, text in zip(batch, sounds, ear.batch_decode(r, skip_special_tokens=True)):
+            _, k, *rest = f.stem.split('-'); want = LINES[k][0 if rest[0] == 'heard' else 2]; f0, on, _ = librosa.pyin(x, fmin=65, fmax=600, sr=16000); f0 = f0[on]
+            done[f.stem] = {'text': text.strip(), 'ok': letters(text) == letters(want), 'secs': round(len(x) / 16000, 2), 'pitch': round(float(np.median(f0))) if len(f0) else 0, 'range': round(float(12 * np.log2(np.percentile(f0, 90) / np.percentile(f0, 10))), 1) if len(f0) else 0}
+            print(f.stem, *done[f.stem].values(), flush=True)
+        file.write_text(json.dumps(done, ensure_ascii=False, indent=1))
 
 
 def spans(x, sr, line):
@@ -74,15 +80,22 @@ def spans(x, sr, line):
         if not on and start is not None: runs.append([start, i]); start = None
     joined = [runs[0]]
     for a, b in runs[1:]:
-        if a - joined[-1][1] < 9: joined[-1][1] = b
+        if a - joined[-1][1] < 6: joined[-1][1] = b
         else: joined.append([a, b])
-    joined = [r for r in joined if r[1] - r[0] > 5]; parts = [p for p in re.findall(r'[^.,?…]+[.,?…]*', line) if letters(p)]
-    total, n, at, i, out = sum(b - a for a, b in joined), len(letters(line)), 0, 0, []
-    ends = np.cumsum([b - a for a, b in joined]) / total * n; cuts = np.cumsum([len(letters(p)) for p in parts])  # 소리 덩어리 끝마다 가장 가까운 글 덩어리 끝에서 끊는다
-    for (a, b), end in zip(joined, ends):
-        j = len(parts) if end >= n - .01 else max(i, int(np.argmin(abs(cuts - end))) + 1)
-        if j > i: out.append({'text': ''.join(parts[i:j]).strip(), 'from': round(a / 100, 3), 'to': round(b / 100, 3)}); i = j
-        elif out: out[-1]['to'] = round(b / 100, 3)
+    joined = [r for r in joined if r[1] - r[0] > 4]; words = line.split(); size = [len(letters(w)) for w in words]; one = sum(b - a for a, b in joined) / sum(size)
+    # 낱말을 소리 덩어리에 차례로 나눠 담는 방법 가운데, 글자 수와 소리 길이가 가장 잘 맞고 쉼표나 마침표에서 끊기는 것을 고른다
+    best = {(0, 0): (0, [])}
+    for r, (a, b) in enumerate(joined):
+        for i in range(len(words) + 1):
+            if (r, i) not in best: continue
+            cost, cut = best[r, i]
+            for j in range(i, len(words) + 1):
+                n = sum(size[i:j]); c = cost + abs((b - a) - n * one) / one + (1.5 if 0 < j < len(words) and j > i and words[j - 1][-1] not in '.,?…' else 0)
+                if (r + 1, j) not in best or c < best[r + 1, j][0]: best[r + 1, j] = (c, [*cut, j])
+    out, i = [], 0
+    for (a, b), j in zip(joined, best[len(joined), len(words)][1]):
+        if j > i: out.append({'text': ' '.join(words[i:j]), 'from': round(a / 100, 3), 'to': round(b / 100, 3)}); i = j
+        elif out and a / 100 - out[-1]['to'] < .25: out[-1]['to'] = round(b / 100, 3)
     return out
 
 
@@ -113,5 +126,5 @@ what, *rest = sys.argv[1:]
 if what == 'cast':
     model = actor_model()
     for s in range(1, int(rest[1]) + 1): read(model, CAST / f'{rest[0]}-{s}.wav', VOICE[rest[0]], HELLO, s)
-elif what == 'take': take([int(s) for s in rest])
+elif what == 'take': take([int(s) for s in rest if s.isdigit()], [s for s in rest if not s.isdigit()])
 else: {'check': check, 'keep': keep}[what]()
