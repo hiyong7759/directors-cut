@@ -169,7 +169,7 @@ export function buildPlace(scene, def, { props = [], held = [], used = ['A', 'B'
     for (const t of made.splice(0)) t.dispose(); reseed(); const bright = mood.bright ?? 1, warm = mood.warm ?? 0, tint = new T.Color(warm >= 0 ? '#ffb46a' : '#7f9dff'), much = Math.abs(warm) * 0.5, col = (c) => new T.Color(c).lerp(tint, much);
     for (const { m, kind } of glasses) art(m, view(kind, time, weather));
     if (def.in) {
-      const dark = !on && time !== 'day' && time !== 'dawn', L = dark ? UNLIT : INSIDE[time], work = def.cool && on, d = (def.dim ?? 1) * bright * (work && time === 'day' ? 0.68 : 1), lampPower = on ? (work ? 1.5 : def.dim ? 2 : L.lamp) : 0, grey = wet(weather) && (time === 'day' || time === 'dawn') ? 0.72 : 1;
+      const dark = !on && time !== 'day' && time !== 'dawn', L = dark ? UNLIT : INSIDE[time], work = def.cool && on, d = (def.dim ?? 1) * bright * (work && time === 'day' ? 0.58 : 1), lampPower = on ? (work ? 1.5 : def.dim ? 2 : L.lamp) : 0, grey = wet(weather) && (time === 'day' || time === 'dawn') ? 0.72 : 1;
       sun.color.copy(col(work && time !== 'day' ? '#eef4fb' : L.sun[0])); sun.intensity = L.sun[1] * d * grey * (def.bright && on ? 1.2 : 1); sun.position.set(...(dark ? [-1.6, 2.6, 2.6] : [0.6, 3.2, 3.4])); sky.color.copy(col(work ? '#f2f7fb' : L.sky[0])); sky.groundColor.copy(col(L.sky[1])); sky.intensity = L.sky[2] * d * (work ? 1.15 : 1); moon.color.set(L.window[0]); moon.intensity = q ? L.window[1] * grey : 0;
       lamps.forEach((l, i) => { l.color.copy(col(work ? '#f0f7ff' : '#ffc78c')); l.intensity = k.lamps[i] ? lampPower * (i ? 0.55 : 1) * bright : 0; }); for (const m of tints) m.emissiveIntensity = m.userData.glow * (on ? 0.62 : 0.05);
     } else {
