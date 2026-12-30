@@ -121,8 +121,9 @@ const paint = (w, h, draw) => { const c = document.createElement('canvas'); c.wi
 const BLUSH = () => paint(128, 128, (g) => {
   const r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(222,104,92,.5)'); r.addColorStop(0.35, 'rgba(226,110,97,.36)'); r.addColorStop(0.7, 'rgba(232,118,104,.1)'); r.addColorStop(1, 'rgba(240,120,110,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
 });
-const TRAIL = () => paint(64, 512, (g) => {
-  const s = g.createLinearGradient(14, 0, 50, 0); s.addColorStop(0, 'rgba(96,130,176,0)'); s.addColorStop(0.16, 'rgba(96,128,172,.95)'); s.addColorStop(0.36, 'rgba(176,206,236,.85)'); s.addColorStop(0.5, 'rgba(255,255,255,1)'); s.addColorStop(0.64, 'rgba(190,216,240,.8)'); s.addColorStop(0.86, 'rgba(104,138,180,.9)'); s.addColorStop(1, 'rgba(96,130,176,0)'); g.fillStyle = s; g.fillRect(14, 0, 36, 512);
+const TRAIL = (out) => paint(64, 512, (g) => { // 뺨의 굴곡을 따라 바깥으로 휘었다가 턱으로 모이는 가는 물길
+  const way = (w, c, blur, by = 0) => { g.filter = blur ? `blur(${blur}px)` : 'none'; g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.save(); g.translate(by, 0); g.beginPath(); g.moveTo(32 - out * 12, 6); g.bezierCurveTo(32 - out * 4, 130, 32 + out * 16, 230, 32 + out * 10, 350); g.quadraticCurveTo(32 + out * 6, 440, 32 - out * 2, 506); g.stroke(); g.restore(); };
+  way(7.5, 'rgba(255,255,255,.35)', 1.6); way(4.5, 'rgba(255,255,255,.7)', 0.8); way(1.8, 'rgba(255,255,255,1)', 0.4); g.globalCompositeOperation = 'source-in'; g.filter = 'none'; g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 512); g.globalCompositeOperation = 'destination-over'; way(3, 'rgba(120,66,62,.7)', 0.9, out * 3.4); way(2.4, 'rgba(120,66,62,.35)', 0.9, -out * 3); /* 물길 양옆의 가는 그늘 */
 });
 
 const FILES = {};
@@ -227,7 +228,9 @@ export class Actor {
     };
     this.well(skin, ray); this.nose(skin);
     const blush = BLUSH(); this.blushes = eyes.map((e) => stick(e.x * 1.1, e.y - wide * 0.43, wide * 1.15, wide * 0.5, blush, -Math.sign(e.x) * 0.16)).filter(Boolean);
-    this.trails = eyes.map((e) => { const m = stick(e.x * 1.1, e.y - wide * 0.57, 0.015, wide * 0.94, TRAIL()); if (m) { m.material.map = TRAIL(); m.userData.run = { value: 0 }; m.material.onBeforeCompile = (s) => { s.uniforms.run = m.userData.run; s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vDown; void main() { vDown = 1.0 - uv.y;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float run; varying float vDown; void main() {').replace('#include <opaque_fragment>', 'float bead = exp( - pow( ( vDown - run ) * 14.0, 2.0 ) ); diffuseColor.a *= ( 0.7 + 1.1 * bead ) * smoothstep( run + 0.03, run, vDown ) * smoothstep( 0.0, 0.05, vDown ); outgoingLight = mix( outgoingLight, vec3( 1.0 ), bead * 0.75 );\n#include <opaque_fragment>'); }; } return m; }).filter(Boolean);
+    // 눈물은 얼굴에 드는 빛을 그대로 받는다. 스스로 빛나는 재질로 그리면 어두운 장면에서 형광등처럼 보인다
+    this.trails = eyes.map((e) => { const m = stick(e.x * 1.1, e.y - wide * 0.57, 0.016, wide * 0.94, null); if (!m) return null; m.material.dispose(); m.material = new T.MeshPhongMaterial({ map: TRAIL(Math.sign(e.x)), color: new T.Color('#f2e6e2').multiplyScalar(2.3), specular: '#aab0b6', shininess: 90, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); m.receiveShadow = true; m.userData.run = { value: 0 };
+      m.material.onBeforeCompile = (s) => { s.uniforms.run = m.userData.run; s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vDown; void main() { vDown = 1.0 - uv.y;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float run; varying float vDown; void main() {').replace('#include <opaque_fragment>', 'float bead = exp( - pow( ( vDown - run + 0.02 ) * 22.0, 2.0 ) ); diffuseColor.a *= ( 0.5 + 0.7 * bead ) * ( 1.0 - smoothstep( run - 0.01, run + 0.012, vDown ) ) * smoothstep( 0.0, 0.05, vDown ); outgoingLight *= 1.0 + 1.6 * bead;\n#include <opaque_fragment>'); }; return m; }).filter(Boolean);
   }
 
   /** 아래 눈꺼풀에 고인 눈물. 눈꺼풀 선을 따라 그려서 눈을 움직이면 같이 움직인다 */
@@ -240,6 +243,7 @@ export class Actor {
     for (let i = start; i < end; i += 3) { const f = [all.getX(i), all.getX(i + 1), all.getX(i + 2)]; if (f.some((k) => uv[k * 2] > -0.1 && uv[k * 2] < 1.1 && uv[k * 2 + 1] > -0.2 && uv[k * 2 + 1] < 1.6)) pick.push(...f); }
     const map = paint(256, 64, (c) => { c.filter = 'blur(1.5px)'; c.lineCap = 'round'; for (const [w, s] of [[11, 'rgba(150,185,220,.55)'], [4, 'rgba(255,255,255,.95)']]) { c.lineWidth = w; c.strokeStyle = s; c.beginPath(); c.moveTo(52, 20); c.lineTo(204, 20); c.stroke(); } });
     this.lay(skin, pick, { map, opacity: 0 }, 5, { uv: new T.BufferAttribute(uv, 2) }, 0.002); this.pool = this.overlays.pop();
+    const sore = paint(256, 64, (c) => { c.filter = 'blur(5px)'; c.lineCap = 'round'; c.lineWidth = 15; c.strokeStyle = 'rgba(196,84,78,.8)'; c.beginPath(); c.moveTo(34, 34); c.quadraticCurveTo(128, 30, 222, 34); c.stroke(); }); this.lay(skin, pick, { map: sore, opacity: 0 }, 4, { uv: new T.BufferAttribute(uv, 2) }, 0.002); this.sore = this.overlays.pop(); // 울기 전에 눈가가 먼저 붉어진다
   }
 
   /** 원래 얼굴은 코가 거의 안 보인다. 가까이 찍으면 비어 보여서 콧대 한쪽 그늘, 코끝 아래 그늘, 콧방울을 옅게 그려 넣는다 */
@@ -289,7 +293,7 @@ export class Actor {
   pose(name, { sit = name === 'sit' || name === 'table', seat = 0.47, table = 0.74, pace } = {}) {
     const V = (x, y, z) => new T.Vector3(x, y, z), k = 1 / (this.root.scale.x || 1), bone = (n) => this.bone(n), hip = bone('hips'), up = this.sizes, floor = (sit ? seat * k + 0.085 : up.hips), B = this.look.bulky ? 1 : 0;
     const flat = { finger: V(0.35, -0.05, 1), palm: V(0.1, -1, 0), pole: V(-1, -0.5, -0.4), open: true }, arms = { stand: null, walk: null,
-      sit: [{ from: hip, at: V(-0.088 - B * 0.012, 0.1 + B * 0.012, 0.26), finger: V(0.22, -0.16, 1), palm: V(0.16, -1, -0.1), pole: V(-0.55, -0.35, -0.9) }], table: [{ from: hip, at: V(-0.055, table * k - floor + 0.062, 0.325 + B * 0.02), ...flat, finger: V(0.9, -0.12, 0.45), pole: V(-1, -0.55, -0.2) }, { from: hip, at: V(-0.085, table * k - floor + 0.042, 0.30 + B * 0.02), ...flat, finger: V(0.95, -0.04, 0.4), pole: V(-1, -0.55, -0.2) }],
+      sit: [{ from: hip, at: V(-0.088 - B * 0.012, 0.1 + B * 0.012, 0.26), finger: V(0.22, -0.16, 1), palm: V(0.16, -1, -0.1), pole: V(-0.55, -0.35, -0.9) }], table: [{ from: hip, at: V(-0.055, table * k - floor + 0.062, 0.325 + B * 0.02), ...flat, finger: V(0.9, -0.12, 0.45), pole: V(-0.7, -0.8, -0.3) }, { from: hip, at: V(-0.085, table * k - floor + 0.042, 0.30 + B * 0.02), ...flat, finger: V(0.95, -0.04, 0.4), pole: V(-0.7, -0.8, -0.3) }],
       listen: [{ from: hip, at: V(-0.055, 0.0, 0.15 + B * 0.02), finger: V(0.85, -0.55, 0.1), palm: V(0.1, 0, -1), pole: V(-0.75, -0.8, -0.4) }, { from: hip, at: V(-0.065, 0.025, 0.175 + B * 0.02), finger: V(0.8, -0.6, 0.1), palm: V(0.1, 0, -1), pole: V(-0.75, -0.8, -0.4) }],
       reach: [{ from: hip, at: V(-0.10, sit ? table * k - floor + 0.06 : 0.12, 0.50), finger: V(0.1, -0.12, 1), palm: V(0.15, -1, 0), pole: V(-0.8, -0.7, -0.2), open: true }, null], ...HOLD(bone, V, B, sit), folded: [{ from: bone('chest'), at: V(0.075, -0.02, 0.165 + B * 0.03), finger: V(0.95, 0.25, -0.15), palm: V(0, -0.3, -1), pole: V(-1, -0.7, 0.2) }, { from: bone('chest'), at: V(0.07, -0.055, 0.195 + B * 0.03), finger: V(0.95, 0.2, -0.25), palm: V(0, -0.3, -1), pole: V(-1, -0.7, 0.2) }] };
     if (!(name in arms)) throw new Error(`모르는 자세입니다: ${name}`); const a = arms[name], natural = sit ? arms.sit : null, pick = (i) => (a && a[i] === null ? natural?.[0] : a ? a[i] || a[0] : natural?.[0]) || null;
@@ -354,8 +358,8 @@ export class Actor {
     return this;
   }
   mark(m) {
-    const P = this.part; if (m.gaze && m.gaze !== P.eyes) { P.eyes = m.gaze; if (m.gaze !== '상대') P.side = -P.side; if (this.t - this.blinkAt > 0.9 && this.random() < 0.6) { this.blinkAt = this.t + 0.02; this.nextBlink = Math.max(this.nextBlink, this.t + 1.4); } }
-    if (m.face) { if (m.look) this.lately = m.look; if (this.random() < 0.55) P.shift = this.random() * 2 - 1; P.mood = m; this.cue({ face: m.face, body: m.body, quick: m.quick, quiet: true }, true); } if (m.blink) this.blinkAt = this.t; if (m.gulp) this.gulpAt = this.t; for (const b of m.move || []) this.beat(b); if (m.hand) this.arms.start(m.hand, P.hold, this.random());
+    const P = this.part, wide = ['놀람', '충격'].includes(m.look); if (wide) this.nextBlink = Math.max(this.nextBlink, this.t + 1.1); /* 놀란 눈은 한동안 감기지 않는다 */ if (m.gaze && m.gaze !== P.eyes) { P.eyes = m.gaze; if (m.gaze !== '상대') P.side = -P.side; if (!wide && this.t - this.blinkAt > 0.9 && this.random() < 0.6) { this.blinkAt = this.t + 0.02; this.nextBlink = Math.max(this.nextBlink, this.t + 1.4); } }
+    if (m.face) { if (m.look) this.lately = m.look; if (this.random() < 0.55) P.shift = this.random() * 2 - 1; P.mood = m; this.cue({ face: m.face, body: m.body, quick: m.quick, quiet: true }, true); } if (m.blink) this.blinkAt = this.t; if (m.gulp) this.gulpAt = this.t; for (const b of m.move || []) this.beat(b); if (m.hand && !(P.hold && ['머리쓸기', '입', '이마', '목', '턱', '눈물닦기', '손맞잡기', '팔짱', '모으기'].includes(m.hand.name))) this.arms.start(m.hand, P.hold, this.random());
   }
   /** 시간표를 읽어 나가며 고개와 눈을 상대나 딴 곳으로 보낸다. 눈이 먼저 가고 고개는 덜, 늦게 간다 */
   direct() {
@@ -372,20 +376,22 @@ export class Actor {
     else { this.voice = voice; this.spoke = at; this.words = []; }
     for (const w of voice.words) { const list = mouths(w.text).filter((x) => x.v), one = (w.to - w.from) / list.length; list.forEach((x, i) => this.words.push({ ...x, from: at + w.from + i * one, to: at + w.from + (i + 1) * one })); }
   }
-  reset() { this.lately = null; this.swaps = 0; this.short = 0; this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.speed = {}; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = null; this.hands = {}; this.beats = []; this.arms.clear(); this.part = null; this.pose('stand'); Object.assign(this.body, { sit: 0, walk: 0, stride: 0, left: 0, right: 0 }); this.t = 0; this.seed = 7 + this.tempo; this.nextBlink = 1.4 + (this.tempo % 23) / 9; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8 + (this.tempo % 7) / 8; this.fall = 0; } // 여럿이 서 있을 때 똑같이 깜빡이고 숨 쉬지 않게 배우마다 때를 어긋나게 한다
+  reset() { this.damp = 0; this.lately = null; this.swaps = 0; this.short = 0; this.now = { ...REST }; this.cue(); for (const k in this.face) this.face[k] = 0; this.speed = {}; this.talk = {}; this.words = null; this.voice = null; this.flash = null; this.gulpAt = -9; this.place = null; this.hands = {}; this.beats = []; this.arms.clear(); this.part = null; this.pose('stand'); Object.assign(this.body, { sit: 0, walk: 0, stride: 0, left: 0, right: 0 }); this.t = 0; this.seed = 7 + this.tempo; this.nextBlink = 1.4 + (this.tempo % 23) / 9; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8 + (this.tempo % 7) / 8; this.fall = 0; } // 여럿이 서 있을 때 똑같이 깜빡이고 숨 쉬지 않게 배우마다 때를 어긋나게 한다
 
   step(dt) {
     const t = (this.t += dt); if (this.part) this.direct(); let n = this.now; const g = this.goal, go = (from, to, speed) => from + (to - from) * (1 - Math.exp(-dt * speed * (this.quick || 1)));
     for (const k in g) if (HEAVY[k]) { const w = SPEED[HEAVY[k]] * (0.6 + 0.4 * (this.quick || 1)), v = this.speed[k] || 0, far = n[k] - g[k], hold = Math.exp(-w * dt), push = (v + w * far) * dt; n[k] = g[k] + (far + push) * hold; this.speed[k] = (v - w * push) * hold; }
       else n[k] = go(n[k], g[k], k.startsWith('look') ? SPEED.gaze : k === 'blush' || k === 'wet' ? SPEED.slow : k === 'shake' || k === 'breath' ? 3 : 4.5);
+    // 한 번 젖은 눈은 다음 대사로 넘어가도 한동안 젖어 있다
+    this.damp = g.wet > 0.6 ? Math.max(this.damp || 0, n.wet * 0.8) : (this.damp || 0) * Math.exp(-dt / 22); n.wet = Math.max(n.wet, this.damp);
     const add = {}; this.beats = this.beats.filter((b) => { const p = (t - b.at) / b.secs; if (p <= 0) return true; if (p >= 1) return false; add[b.k] = (add[b.k] || 0) + b.by * (b.turns ? Math.sin(p * Math.PI * 2 * b.turns) * Math.sin(Math.PI * p) ** 0.5 : b.secs > 0.9 ? T.MathUtils.smoothstep(p, 0, 0.28) * (1 - T.MathUtils.smoothstep(p, 0.62, 1)) : Math.sin(Math.PI * p ** 0.75) ** 1.3); return true; });
     // 말하는 동안에도 입꼬리의 감정은 남아야 해서, 소리 모양은 감정 모양 위에 얹는다
     const said = t - (this.spoke || 0), v = this.voice, loud = v && said < v.secs ? v.loud[Math.floor(said * 30)] || 0 : 0;
-    const word = this.words?.find((w) => t >= w.from && t < w.to), sound = {}; if (word) { const p = (t - word.from) / (word.to - word.from); const wide = word.lips && p < 0.3 ? 0 : Math.min(1, 0.2 + loud) * Math.sin(Math.PI * Math.min(1, 0.25 + p * 0.75)); sound[word.v] = wide * (1 + n.burst * 0.35); sound.a = (sound.a || 0) + wide * n.burst * ({ a: 0.5, u: 0.45 }[word.v] ?? 0.85); if (n.burst > 0.3) sound.a = Math.max(sound.a, n.burst * (word.lips && p < 0.22 ? 0.25 : 0.72) * Math.min(1, 0.35 + loud * 1.1)); }
+    const word = this.words?.find((w) => t >= w.from && t < w.to), sound = {}; if (word) { const p = (t - word.from) / (word.to - word.from); const wide = word.lips && p < 0.3 ? 0 : Math.min(1, 0.2 + loud) * Math.sin(Math.PI * Math.min(1, 0.25 + p * 0.75)); sound[word.v] = wide * (1 + n.burst * 0.35); sound.a = (sound.a || 0) + wide * n.burst * ({ a: 0.5, u: 0.45 }[word.v] ?? 0.85); if (n.burst > 0.3) sound.a = Math.max(sound.a, n.burst * (word.lips && p < 0.22 ? 0.35 : 1.7) * Math.min(1, 0.45 + loud * 1.1)); }
     // 말하기 직전에 숨을 들이쉰다. 가슴과 어깨가 먼저 오르고 입술이 살짝 떨어져야 말이 나올 것 같다
     const nextWord = v?.words.find((w) => said < w.to), inhale = v && nextWord && said < nextWord.from && nextWord.from - said < 0.6 ? 1 : 0; this.gasp = go(this.gasp || 0, inhale, inhale ? 9 : 3); if (inhale) sound.a = 0.1;
     for (const k of ['a', 'i', 'u', 'e', 'o']) this.talk[k] = go(this.talk[k] || 0, sound[k] || 0, SPEED.talk);
-    const open = Math.min(1, Math.max(...Object.values(this.talk))); this.open = open; this.force = go(this.force || 0, loud, 5);
+    const roar = n.burst * Math.min(1, this.talk.a || 0), open = Math.min(1, Math.max(...Object.values(this.talk))); this.open = open; this.force = go(this.force || 0, loud, 5);
     if (this.part) { n = { ...n }; for (const k in add) if (k in n) n[k] += add[k]; n.pitch = Math.min(16, n.pitch + (this.short || 0)); n.pitch += this.force * (2.2 - n.burst * 3.6); n.lean += this.force * (1.2 + n.burst * 4); n.shoulder += this.force * n.burst * 0.7; const L = this.part.lock, near = (v, m) => T.MathUtils.clamp(v, -m, m); if (L) { n.lookX += near((L.yaw - n.yaw - n.turn) * 1.5, 30); n.lookY += near((L.pitch - n.pitch - n.lean * 0.5) * 1.3, 22); } } // 고개를 끄덕이거나 숙여도 눈은 상대에게 남는다
     for (const k in this.face) { const s = k.startsWith('brow') ? SPEED.brow : k.startsWith('eye') || k === 'dull' ? SPEED.eye : SPEED.lip; this.face[k] = go(this.face[k], this.want[k] || 0, s); }
 
@@ -411,12 +417,12 @@ export class Actor {
     // 눈꺼풀은 눈동자를 따라 내려오고 올라간다. 웃음은 한쪽이 조금 더 올라가야 사람 같다
     const slim = this.eye.slim; /* 가는 눈은 조금만 감겨도 검은자가 안 보인다 */ for (const k of ['eyeSad', 'eyeAngry', 'eyeFun']) w[k] *= 1 - slim * 0.4; w.eyeShut *= w.eyeShut < 0.5 ? 1 - slim * 0.5 : 1; w.eyeOpen += slim * 0.2 * (1 - w.eyeSmile); w.eyeShut += T.MathUtils.clamp((down - 4) / 30, 0, 0.27) * (1 - w.eyeSmile) * (1 - slim * 0.55); w.eyeOpen += T.MathUtils.clamp(-down / 40, 0, 0.3); const grin = w.mouthSmile * 0.16; w.mouthSmile -= grin; w.smileL += grin * 1.5; w.lipPress += gulp * 0.7;
     const smiling = Math.min(1, w.eyeSmile + w.eyeShut); w.eyeShut = Math.min(1, w.eyeShut + lid * (1 - smiling)); w.lipPress += shiver * 0.18 * (1 - open); w.browSad += Math.max(0, shiver) * 0.15; w.mouthSad += Math.max(0, -shiver) * 0.12;
-    for (const k of ['a', 'i', 'u', 'e', 'o']) w[k] += this.talk[k]; for (const k of ['lipPress', 'mouthGasp']) w[k] *= 1 - 0.75 * open; for (const k of ['mouthLaugh', 'mouthAngry']) w[k] *= 1 - 0.4 * open; for (const k of ['mouthSmile', 'mouthSad', 'smileL', 'smileR', 'sadL', 'sadR']) w[k] *= 1 - 0.35 * open;
-    this.lids = w; for (const m of this.skins) for (const k in SHAPES) { const i = m.morphTargetDictionary[`Fcl_${SHAPES[k]}`]; if (i !== undefined) m.morphTargetInfluences[i] = T.MathUtils.clamp(w[k] * (k.startsWith('brow') ? 1.7 : 1), 0, k.startsWith('brow') ? 1.9 : k === 'a' ? 1.8 : 1); }
-    if (this.pool) { this.pool.material.opacity = n.wet; this.pool.visible = n.wet > 0.02; }
+    for (const k of ['a', 'i', 'u', 'e', 'o']) w[k] += this.talk[k]; for (const k of ['lipPress', 'mouthGasp']) w[k] *= 1 - 0.75 * open; for (const k of ['mouthLaugh', 'mouthAngry']) w[k] *= 1 - 0.4 * open - 0.4 * roar; /* 이를 드러낸 입은 턱이 덜 벌어진다. 외칠 때는 크게 벌린다 */ if (this.look.age) { const a = this.look.age * (1 - w.eyeSmile) * (1 - w.eyeWide * 0.7); w.eyeSad += 0.3 * a; w.eyeShut += 0.1 * a; w.mouthSad += 0.12 * a * (1 - Math.min(1, w.mouthSmile + open)); } for (const k of ['mouthSmile', 'mouthSad', 'smileL', 'smileR', 'sadL', 'sadR']) w[k] *= 1 - 0.35 * open;
+    this.lids = w; for (const m of this.skins) for (const k in SHAPES) { const i = m.morphTargetDictionary[`Fcl_${SHAPES[k]}`]; if (i !== undefined) m.morphTargetInfluences[i] = T.MathUtils.clamp(w[k] * (k.startsWith('brow') ? 1.7 : 1), 0, k.startsWith('brow') ? 1.9 : k === 'a' ? 2.5 : k === 'eyeWide' ? 1.3 : 1); }
+    if (this.pool) { this.pool.material.opacity = n.wet * 0.85; this.pool.visible = n.wet > 0.02; this.sore.material.opacity = Math.min(1, this.damp * 1.1) * 0.75; this.sore.visible = this.damp > 0.02; }
     for (const m of this.blushes) m.material.opacity = n.blush * 0.62;
     this.fall = g.tear ? (this.fall || 0) + dt * 0.42 * g.tear : this.trails[0]?.material.opacity > 0.01 ? this.fall : 0; // 운 자국은 곧바로 마르지 않는다
-    this.trails.forEach((m, i) => { m.userData.run.value = Math.max(0, this.fall - i * 0.3) ; m.visible = m.material.opacity > 0.01 || g.tear > 0; m.material.opacity = g.tear ? 0.95 : Math.max(0, m.material.opacity - dt * 0.16); });
+    this.trails.forEach((m, i) => { m.userData.run.value = Math.max(0, this.fall - i * 0.3) ; m.visible = m.material.opacity > 0.01 || g.tear > 0; m.material.opacity = g.tear ? 0.9 : Math.max(0, m.material.opacity - dt * 0.07); });
   }
 }
 /** 같은 얼굴을 재질별로 나눠 그린 조각들은 모양 데이터를 함께 쓴다. 이름표만 맞춘다 */

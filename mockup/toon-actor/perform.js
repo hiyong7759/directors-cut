@@ -7,7 +7,7 @@
 /** 표정 이름. 세기 1이 화면에서 또렷하게 읽히는 정도다 */
 export const LOOK = {
   담담: { face: { browUp: 0.15 }, body: {} },
-  미소: { face: { browUp: 0.3, browSoft: 0.35, eyeFun: 0.5, eyeSmile: 0.15, mouthSmile: 0.95 }, body: { turn: 3, roll: 3 } },
+  미소: { face: { browUp: 0.12, browSoft: 0.4, eyeFun: 0.45, eyeSmile: 0.32, mouthSmile: 1 }, body: { turn: 3, roll: 3 } },
   활짝: { face: { browUp: 0.4, browSoft: 0.4, eyeSmile: 0.65, mouthSmile: 0.9, mouthLaugh: 0.3 }, body: { turn: 5, pitch: -4, roll: 4, blush: 0.25 } },
   쓴웃음: { face: { browSad: 0.55, eyeSad: 0.3, smileL: 0.85, dull: 0.4 }, body: { pitch: 6, roll: 5 } },
   억지웃음: { face: { browSad: 0.7, eyeSad: 0.25, mouthSmile: 0.95 }, body: { roll: 4, blink: 1.8 } },
@@ -16,15 +16,15 @@ export const LOOK = {
   슬픔: { face: { browSad: 1, eyeSad: 0.75, mouthSad: 0.65 }, body: { turn: -3, pitch: 9, wet: 0.8, blink: 0.6, shoulder: -0.6 }, quick: 0.8 },
   울먹: { face: { browSad: 1, eyeSad: 0.55, mouthSad: 0.7, lipPress: 0.45 }, body: { pitch: 4, wet: 1, shake: 0.75, breath: 2, blush: 0.4, blink: 0.2 } },
   오열: { face: { browSad: 1, eyeShut: 0.85, mouthSad: 1, mouthAngry: 0.25 }, body: { pitch: 15, lean: 5, wet: 1, tear: 1, shake: 1, breath: 2.6, shoulder: 0.8, blush: 0.6 } },
-  놀람: { face: { browUp: 1, eyeWide: 0.8, mouthGasp: 0.35 }, body: { turn: -4, pitch: -5, lean: -3, blink: 0, breath: 0.3, shoulder: 0.6 }, quick: 2.2 },
+  놀람: { face: { browUp: 1, eyeWide: 1, eyeOpen: 0.35, mouthGasp: 0.6, o: 0.3 }, body: { turn: -4, pitch: -5, lean: -3, blink: 0, breath: 0.3, shoulder: 0.6 }, quick: 2.2 },
   충격: { face: { browUp: 0.7, browSad: 0.7, eyeWide: 1, mouthGasp: 0.5, dull: 0.3 }, body: { turn: -5, pitch: -2, lean: -4, blink: 0, dart: 0, breath: 0.1 }, quick: 2.4 },
   의심: { face: { browUpL: 1, browAngryR: 0.7, eyeAngry: 0.5, sadR: 0.4 }, body: { turn: -5, roll: -8, pitch: 4, lean: 3, blink: 0.2, dart: 0.2 } },
   짜증: { face: { browAngry: 0.75, eyeAngry: 0.4, mouthSad: 0.5, lipPress: 0.25 }, body: { turn: -7, roll: 6, pitch: -3, breath: 1.5 }, quick: 1.4 },
   분노: { face: { browAngry: 1, eyeAngry: 1, eyeOpen: 0.45, mouthAngry: 1 }, body: { turn: 7, pitch: 2, lean: 8, blink: 0, breath: 2, fist: 1, shoulder: 0.5, blush: 0.35 }, quick: 1.9 },
-  누름: { face: { browAngry: 0.9, eyeAngry: 0.85, lipPress: 0.9, dull: 0.6 }, body: { pitch: 8, blink: 0, dart: 0, fist: 1, breath: 1.4 }, quick: 0.8 },
-  냉담: { face: { browAngry: 0.6, eyeAngry: 0.45, dull: 0.8, lipPress: 0.4 }, body: { turn: -10, pitch: -5, blink: 0.4, dart: 0.2 }, quick: 0.7 },
+  누름: { face: { browAngry: 1, eyeAngry: 0.85, lipPress: 0.9, dull: 0.6 }, body: { pitch: 8, blink: 0, dart: 0, fist: 1, breath: 1.4 }, quick: 0.8 },
+  냉담: { face: { browAngry: 0.9, eyeAngry: 0.6, dull: 0.8, lipPress: 0.4, mouthSad: 0.2 }, body: { turn: -8, pitch: 4, blink: 0.4, dart: 0.2 }, quick: 0.7 },
   겁: { face: { browSad: 1, eyeWide: 0.6, mouthSad: 0.5 }, body: { turn: -9, lean: -5, pitch: 4, shoulder: 1, shake: 0.6, breath: 2.3, blink: 0.4, dart: 2 }, quick: 1.5 },
-  당황: { face: { browUp: 0.75, browSad: 0.5, eyeOpen: 0.4, smileR: 0.4 }, body: { turn: -6, pitch: -2, blink: 3, dart: 2, blush: 0.4 }, quick: 1.6 },
+  당황: { face: { browUp: 0.75, browSad: 0.5, eyeOpen: 0.4, smileR: 0.4 }, body: { turn: -6, pitch: -2, blink: 1.8, dart: 2, blush: 0.4 }, quick: 1.6 },
   수줍음: { face: { browSad: 0.45, browSoft: 0.4, eyeFun: 0.35, mouthSmile: 0.5, lipPress: 0.3 }, body: { turn: -9, pitch: 9, roll: -5, blush: 1, blink: 1.6, dart: 1.6 } },
   안도: { face: { browSoft: 1, browSad: 0.3, eyeSmile: 0.5, mouthSmile: 0.6 }, body: { pitch: 4, shoulder: -0.9, breath: 1.7 }, quick: 0.7 },
   지침: { face: { browSad: 0.45, eyeSad: 0.6, eyeShut: 0.2, dull: 0.7, mouthSad: 0.25 }, body: { pitch: 9, shoulder: -1, blink: 0.7 }, quick: 0.6 },
@@ -103,37 +103,37 @@ function nod(kind, size = 1) {
 }
 
 /** AI 없이 정하는 연기. choice가 있으면 AI가 고른 것을 그 자리에 쓴다 */
-export function improvise({ line, voice, tone = 'plain', seated = false, note = '' }, choice = null) {
+export function improvise({ line, voice, tone = 'plain', seated = false, note = '', next = '' }, choice = null) {
   tone = bent(note || choice?.note || '', tone); const arc = ARC[tone] || ARC.plain, { words, parts } = phrases(line); if (!parts.length) return { say: { marks: [], secs: 1 }, listen: { marks: [], secs: 1 }, think: '' }; const time = clock(words, voice), r = dice(line + tone), end = voice?.secs || time[time.length - 1].to + 0.1, S = [], L = [], add = (list, at, m) => list.push({ at: +at.toFixed(2), ...m });
   if (choice?.parts && !choice.parts.some((p) => p?.hand) && letters(line) > 5) { const at = choice.parts.reduce((a, p, i) => ((p?.look[1] || 0) >= (choice.parts[a]?.look[1] || 0) ? i : a), 0), word = WORDS.find(([re]) => re.test(parts[at]?.text || ''))?.[2], own = arc.own || ['펴보이기', '강조']; choice = { ...choice, parts: choice.parts.map((p, i) => (i === at && p ? { ...p, hand: word || own[Math.floor(r() * own.length)] } : p)) }; } // AI가 손을 안 쓰면 가장 센 구절에 하나 넣는다
-  note = note || choice?.note || ''; const shout = shouts(tone, line, note), mood = feel(note), sad = !mood || mood.some((x) => ['울먹', '오열'].includes(x)), told = choice?.parts ? [...choice.parts, ...(choice.after || []).map((look) => ({ look }))].some((p) => SAD.slice(0, 3).includes(p?.look?.[0])) : true, weep = !sad || !(told || /울|눈물|흐느/.test(note)) ? 0 : weeps(tone, note), /* 괄호 지시와 다른 표정은 지시 쪽으로 돌린다. 농담이나 차가운 말에 눈물이 나지 않게 한다 */ keep = (x, i = 0) => (!mood || !x || mood.includes(x[0]) ? x : [mood[i % 2 && !/웃|차갑|차가/.test(note) ? 1 : 0], Math.max(0.9, x[1] || 1), x[2], x[3], x[4]]), heat = Math.max(HEAT[tone] || 0.92, shout > 0.8 ? 1.15 : 0), pose = (x, lift) => base([x[0], (x[1] || 1) * heat], lift);
+  note = note || choice?.note || ''; const shout = shouts(tone, line, note), mood = feel(note), sad = mood ? mood.some((x) => ['울먹', '오열'].includes(x)) : ['hold', 'cry', 'low', 'mask'].includes(tone), glad = mood && ['활짝', '미소', '안도', '수줍음'].includes(mood[0]), startled = mood?.[0] === '놀람', hello = !mood && /^(저 |나 |제가 )?(어서 ?오|다녀왔|왔어|오랜만|안녕|반가)|왔어요?[.!]?$/.test(line.trim()) && letters(line) < 14 && ['plain', 'bright', 'truly', 'happy', 'low'].includes(tone), told = choice?.parts ? [...choice.parts, ...(choice.after || []).map((look) => ({ look }))].some((p) => SAD.slice(0, 3).includes(p?.look?.[0])) : true, weep = !sad || !(told || /울|눈물|흐느/.test(note)) ? 0 : weeps(tone, note), /* 괄호 지시와 다른 표정은 지시 쪽으로 돌린다. 농담이나 차가운 말에 눈물이 나지 않게 한다 */ keep = (x, i = 0) => (!x ? x : hello && ['걱정', '슬픔', '울먹', '미안', '지침', '애원'].includes(x[0]) ? ['미소', 0.9, x[2], x[3], x[4]] : !mood ? (!sad && ['울먹', '오열', '슬픔', '애원'].includes(x[0]) ? /* 지시도 없고 울 말투도 아닌데 우는 얼굴이면 말투의 얼굴로 돌린다 */ [arc.line[2][0], Math.max(0.8, x[1] || 1), x[2], x[3], x[4]] : ['truly', 'happy', 'flutter', 'bright'].includes(tone) && ['분노', '누름', '짜증', '냉담', '비웃음'].includes(x[0]) ? [arc.line[i % 2 ? 0 : 2][0], 0.9, x[2], x[3], x[4]] : x) : mood.includes(x[0]) ? x : [mood[i % 2 && !/웃|차갑|차가/.test(note) ? 1 : 0], Math.max(0.9, x[1] || 1), x[2], x[3], x[4]]), heat = Math.max(HEAT[tone] || 0.92, shout > 0.8 ? 1.15 : 0), pose = (x, lift) => base([x[0], (x[1] || 1) * heat], lift);
   if (choice?.parts) { // 손짓은 한 대사에 하나, 긴 대사에만 둘. 나머지 동안 손은 쉰다
     const with1 = choice.parts.map((p, i) => [i, p?.hand ? p.look[1] : -1]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]).slice(0, parts.length > 3 ? 2 : 1).map((x) => x[0]); choice = { ...choice, parts: choice.parts.map((p, i) => (p?.hand && !with1.includes(i) ? { ...p, hand: null } : p)) };
   }
   const strong = { angry: 1.3, happy: 1.15, bright: 1.1, alive: 1, cry: 0.9, low: 0.6, swallow: 0.45, hold: 0.55, truly: 0.75 }[tone] || 0.85; let lastHand = -9, lastHandName = '', veil = null;
 
   // 말하기 직전: 할 말을 떠올리느라 눈이 먼저 떠났다가 돌아온다
-  const T = keep(choice?.think || arc.think); add(S, -0.75, { ...pose(T, { pitch: 1 }), gaze: T[2] || (r() < arc.away + 0.25 ? '옆' : '상대'), move: nod(choice?.think?.[3]) });
+  const T = keep(choice?.think || arc.think); add(S, -0.75, { ...pose(T, { pitch: 1 }), gaze: startled ? '상대' : T[2] || (r() < arc.away + 0.25 ? '옆' : '상대'), move: nod(choice?.think?.[3]) });
   parts.forEach((p, i) => {
     const a = time[p.from].from, b = time[p.to].to, n = parts.length, c = choice?.parts?.[i], slot = n === 1 ? 2 : i === 0 ? 0 : i === n - 1 ? 2 : 1, own = c?.look || arc.line[slot], text = p.text, hit = WORDS.find(([re]) => re.test(text)) || [], ask = /\?["'”’]?$/.test(text), trail = /(…|\.\.\.)$/.test(text), shout = /!$/.test(text);
     // 목소리가 억양을 올려 힘준 낱말(push), 없으면 가장 큰 낱말이 힘주는 자리다. 고갯짓과 손짓은 그 순간에 맞춘다
     const weigh = (k) => loudAt(voice, time[k].from, time[k].to) * (time[k].push ? 4 : 1) * (c?.stress && words[k].includes(c.stress) ? 3 : 1); let stress = p.from; for (let k = p.from; k <= p.to; k++) if (weigh(k) > weigh(stress)) stress = k; const peak = time[stress].from + Math.min(0.14, (time[stress].to - time[stress].from) * 0.4);
-    const side = i % 2 ? -1 : 1, look = keep(!c && hit[3] && !mood ? [hit[3], own[1], own[2]] : own, i), gaze = look[2] || (ask || i === n - 1 ? '상대' : r() < arc.away ? (r() < 0.5 ? '옆' : '아래') : '상대');
+    const side = i % 2 ? -1 : 1, look = keep(!c && hit[3] && !mood ? [hit[3], own[1], own[2]] : own, i), gaze = startled && !i ? '상대' : look[2] || (ask || i === n - 1 ? '상대' : r() < arc.away ? (r() < 0.5 ? '옆' : '아래') : '상대');
     add(S, a - 0.16, { ...pose(look, { yaw: side * (1.5 + r() * 2.5), roll: side * (1 + r() * 2.5) * (n > 1 ? 1 : 0.5) }), gaze });
     if (gaze !== '상대' && b - a > 0.9 && !trail) add(S, a + (b - a) * 0.62, { gaze: '상대' }); // 딴 데를 보며 말을 꺼내도 끝에는 상대를 확인한다
-    const head = c ? c.head : hit[1], move = []; if (head && head !== '멈춤') move.push(...nod(head, 0.75 + strong * 0.3)); else if (head !== '멈춤') move.push({ k: 'pitch', by: (4 + 3.5 * strong) * (shout ? 1.3 : 1), secs: 0.36 }); move.push({ k: tone === 'angry' || tone === 'swallow' ? 'browAngry' : 'browUp', by: 0.35 * strong, secs: 0.45 });
+    const said = c ? c.head : hit[1], head = startled && !i ? '물러남' : said, move = []; /* 놀란 순간에는 눈을 뜬 채 몸이 먼저 물러난다. 고개부터 숙이면 눈을 감은 얼굴이 된다 */ if (head && head !== '멈춤') move.push(...nod(head, 0.75 + strong * 0.3)); else if (head !== '멈춤') move.push({ k: 'pitch', by: (4 + 3.5 * strong) * (shout ? 1.3 : 1), secs: 0.36 }); move.push({ k: tone === 'angry' || tone === 'swallow' ? 'browAngry' : 'browUp', by: 0.35 * strong, secs: 0.45 });
     if (head === '젓기') add(S, a, { move }); else add(S, peak - 0.12, { move });
     if (ask) add(S, Math.max(a, time[p.to].from), { move: [{ k: 'browUp', by: 0.55, secs: 1.1 }, { k: 'pitch', by: -4, secs: 1 }, { k: 'lean', by: 4, secs: 1.2 }] });
     if (trail) add(S, b - 0.05, { gaze: '아래', move: [{ k: 'pitch', by: 5, secs: 1.4 }] });
     // 손짓은 구절마다 다 하지 않는다. 손이 돌아올 틈을 두고, 같은 손짓을 잇달아 쓰지 않는다
     let hand = c ? c.hand : null; if (!c && a - lastHand > 1.1 && r() < arc.hands * (hit[2] ? 1.5 : 1)) { const own2 = (arc.own || ['펴보이기', '강조']).filter((h) => h !== lastHandName); hand = hit[2] && r() < 0.75 ? hit[2] : own2[Math.floor(r() * own2.length)]; }
-    if (hand === '가리키기' && !/저기|저거|저 ?(사람|놈|자식|문)|나가|당장|너[,!는 ]|네가|니가|당신|이거|이게|여기/.test(text)) hand = tone === 'angry' ? '내려치기' : '펴보이기'; if (hand === '눈물닦기' && !weep) hand = null; if (['입', '이마', '눈물닦기'].includes(hand)) { veil = hand; hand = null; } // 얼굴을 가리는 손은 말이 끝난 뒤에만 간다
+    if (hand === '가리키기' && !/저기|저거|저 ?(사람|놈|자식|문)|나가|당장|(^|\s)(이거|이게)(?=[ ,.!?]|$)/.test(text) && !(tone === 'angry' && /너|네가|니가|당신/.test(text))) hand = tone === 'angry' ? '내려치기' : '펴보이기'; if (hand === '눈물닦기' && !weep) hand = null; if (['입', '이마', '목', '머리쓸기'].includes(hand) && (glad || ['미소', '활짝', '안도', '비웃음'].includes(look[0]))) hand = null; /* 웃는 얼굴을 손으로 가리지 않는다 */ if (['입', '이마', '눈물닦기'].includes(hand)) { veil = hand; hand = null; } // 얼굴을 가리는 손은 말이 끝난 뒤에만 간다
     if (hand) { const long = ['목', '가슴', '모으기', '주먹', '팔짱', '손맞잡기', '턱'].includes(hand); add(S, Math.max(-0.5, peak - 0.42), { hand: { name: hand, stroke: 0.42, secs: ['입', '이마', '눈물닦기'].includes(hand) ? Math.min(1.3, Math.max(0.8, b - peak + 0.3)) : long ? Math.min(2.6, Math.max(1.2, b - peak + 0.5)) : Math.max(0.7, Math.min(1.3, b - peak + 0.2)), size: strong, side: hand === '강조' && r() < 0.3 ? 'left' : 'right' } }); lastHand = peak + 0.5; lastHandName = hand; }
   });
   if (arc.bounce) for (let t = 0.3; t < end; t += 0.62) add(S, t, { move: [{ k: 'shoulder', by: 0.35, secs: 0.3 }] });
   if (arc.sob || choice?.after?.some((x) => x[0] === '오열')) for (const t of [0.15, 0.62, 1.05, 1.9, 2.3]) add(S, end + t, { move: [{ k: 'shoulder', by: 1.1, secs: 0.34 }, { k: 'lean', by: 3, secs: 0.4 }, { k: 'pitch', by: -3, secs: 0.3 }] });
   // 말이 끝난 뒤: 바로 풀리지 않는다. 상대가 어떻게 받는지 보고, 그다음에 속마음이 남는다
-  const after = (choice?.after?.length ? choice.after : arc.after).map((x, i) => (i === 0 || (!sad && SAD.includes(x[0])) ? keep(x, i) : x)); if (veil) add(S, end + 0.5, { hand: { name: veil, stroke: 0.45, secs: 1.0, size: 0.8, side: 'right' } }); after.forEach((x, i) => { const at = end + (i ? 1.05 + 1.1 * (i - 1) + r() * 0.3 : 0.12); add(S, at, { ...pose(x), gaze: x[2] || '상대', move: nod(x[3]), ...(i === after.length - 1 && arc.gulp && { gulp: 1 }) }); if (x[4]) add(S, at + 0.1, { hand: { name: x[4], stroke: 0.45, secs: 1.5, size: 0.8, side: 'right' } }); });
+  const after = (choice?.after?.length ? choice.after : arc.after).map((x, i) => (i === 0 || (!sad && SAD.includes(x[0])) ? keep(x, i) : x)); /* 다음 대사가 이 얼굴을 두고 말하면(왜 웃고 있어요?) 그 얼굴로 남는다 */ const seen = /웃(고 ?있|어요|냐|니|지|는 거|음이)/.test(next) && !/(안|못) ?웃|웃지 ?마/.test(next) ? '미소' : /(울(고 ?있|어요|지|냐|니)|우는 거|눈물)/.test(next) ? '울먹' : null; if (seen) after.splice(0, after.length, [seen, 1, '상대'], [seen === '미소' ? '억지웃음' : '울먹', 0.95, '상대']); if (veil) add(S, end + 0.5, { hand: { name: veil, stroke: 0.45, secs: 1.0, size: 0.8, side: 'right' } }); after.forEach((x, i) => { const at = end + (i ? 1.05 + 1.1 * (i - 1) + r() * 0.3 : 0.12); add(S, at, { ...pose(x), gaze: x[2] || '상대', move: nod(x[3]), ...(i === after.length - 1 && arc.gulp && { gulp: 1 }) }); if (x[4] && !(glad && ['입', '이마', '목', '머리쓸기', '눈물닦기'].includes(x[4]))) add(S, at + 0.1, { hand: { name: x[4], stroke: 0.45, secs: 1.5, size: 0.8, side: 'right' } }); });
 
   // 듣는 사람: 말뜻이 들리는 순간에 반응한다. 말이 시작되자마자 표정이 바뀌면 미리 아는 것처럼 보인다
   const ear = choice?.ear?.length ? choice.ear : null; add(L, -0.05, { gaze: '상대', blink: 1 });
@@ -153,7 +153,7 @@ export function improvise({ line, voice, tone = 'plain', seated = false, note = 
     [0.18, 0.95, 1.8].forEach((t, i) => add(S, end + t, { move: [{ k: 'shoulder', by: (0.9 - i * 0.2) * shout, secs: 0.62 }, { k: 'lean', by: -(3 - i * 0.6) * shout, secs: 0.6 }, { k: 'a', by: (0.3 - i * 0.07) * shout, secs: 0.55 }] }));
   }
   for (const m of S) if (m.face) { if (shout) { m.body.burst = shout; if (shout > 0.5) m.body.pitch = Math.min(m.body.pitch || 0, 2) - 3; } // 소리칠 때는 턱이 들려야 입이 보인다
-    if (shout > 0.5 && m.at > end) m.body.breath = Math.max(m.body.breath || 1, 3); if (weep) { m.body.wet = 1; if (weep === 1 ? m.at > -0.3 : m.at > end + 0.6) m.body.tear = weep === 1 ? 1 : 0.7; } }
+    if (shout > 0.5 && m.at > end) m.body.breath = Math.max(m.body.breath || 1, 3); if (startled && m.at < end * 0.5) m.body.blink = 0; if (weep) { m.body.wet = 1; if (weep === 1 ? m.at > -0.3 : m.at > end + 0.6) m.body.tear = weep === 1 ? 1 : 0.7; } }
   for (const m of L) if (m.face) m.alts = (EAR[tone] || EAR.plain).filter((x) => x !== m.look).map((x) => pose([x, 0.95]));
   const order = (m) => m.sort((x, y) => x.at - y.at); return { say: { marks: order(S), secs: end }, listen: { marks: order(L), secs: end }, think: choice?.say || '' };
 }
