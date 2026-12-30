@@ -340,7 +340,7 @@ export class Actor {
   }
 
   /** 지시 하나. 적지 않은 부위는 편한 상태로 돌아간다 */
-  cue(c = {}, own = false) { if (!own) this.part = null; this.goal = { ...REST, ...c.body }; this.want = { ...c.face }; this.quick = c.quick || 1; if (c.hand) this.place = c.hand; if (c.flash) this.flash = { face: c.flash, at: this.t }; if (c.gulp) this.gulpAt = this.t;
+  cue(c = {}, own = false) { if (!own) this.part = null; this.goal = { ...REST, ...c.body }; for (const k in this.goal) if (!Number.isFinite(this.goal[k])) this.goal[k] = REST[k] ?? 0; this.want = { ...c.face }; this.quick = c.quick || 1; if (c.hand) this.place = c.hand; if (c.flash) this.flash = { face: c.flash, at: this.t }; if (c.gulp) this.gulpAt = this.t;
     // 사람은 눈길을 크게 옮기거나 생각이 바뀔 때 눈을 깜빡인다. 아무 때나 깜빡이면 인형처럼 보인다
     if (c.blink || (!c.quiet && Math.abs(this.goal.lookX - this.now.lookX) + Math.abs(this.goal.yaw - this.now.yaw) > 16)) { this.blinkAt = this.t + 0.03; this.nextBlink = Math.max(this.nextBlink, this.t + 1.5); } }
   /** 짧은 몸짓 하나를 지금 표정과 자세 위에 얹는다. 부위(k), 크기(by), 걸리는 시간(secs), 늦추기(late), 되풀이(turns) */
@@ -349,7 +349,7 @@ export class Actor {
    *  wait 목소리가 나오기까지 남은 시간(초). 이미 나오고 있으면 0보다 작게 준다. toward 상대 얼굴 쪽 각도 { yaw, pitch }나 그것을 돌려주는 함수, hold 물건을 든 손('right', 'left', 'both'), voice를 주면 그때 맞춰 입도 움직인다 */
   play(score, { wait = 0, toward, hold, voice } = {}) {
     // 방금 지은 표정을 또 지으면 가면처럼 보인다. 듣는 사람은 그때 다른 표정을 쓴다
-    let last = this.lately; const zero = this.t + wait, marks = (score?.marks || []).map((m) => { if (!m.look) return m; if (m.look === last && m.alts?.length) { const o = m.alts[(this.swaps = (this.swaps || 0) + 1) % m.alts.length]; last = o.look; return { ...m, ...o, body: { ...o.body, roll: m.body.roll } }; } last = m.look; return m; }); let i = 0, face = null, eyes = null; for (; i < marks.length && zero + marks[i].at < this.t - 0.12; i++) { if (marks[i].face) face = marks[i]; if (marks[i].gaze) eyes = marks[i].gaze; } // 늦게 받은 연기는 지나간 몸짓을 되풀이하지 않고 지금 표정부터 잇는다
+    let last = this.lately; const zero = this.t + wait, marks = (score?.marks || []).map((m) => { if (!m.look) return m; if (m.look === last && m.alts?.length) { const o = m.alts[(this.swaps = (this.swaps || 0) + 1) % m.alts.length]; last = o.look; return { ...m, ...o, body: { ...o.body, roll: m.body.roll ?? o.body.roll ?? 0 } }; } last = m.look; return m; }); let i = 0, face = null, eyes = null; for (; i < marks.length && zero + marks[i].at < this.t - 0.12; i++) { if (marks[i].face) face = marks[i]; if (marks[i].gaze) eyes = marks[i].gaze; } // 늦게 받은 연기는 지나간 몸짓을 되풀이하지 않고 지금 표정부터 잇는다
     this.part = { marks, i, zero, hold, eyes: eyes || this.part?.eyes || '상대', toward: toward || this.part?.toward || { yaw: 0, pitch: 0 }, mood: this.part?.mood || null, shift: this.part?.shift ?? this.random() * 2 - 1, side: this.random() < 0.5 ? -1 : 1 }; if (face) this.mark({ ...face, hand: null, move: null }); if (voice) this.say(voice, { wait });
     return this;
   }
