@@ -142,7 +142,7 @@ export class Actor {
     this.vrm = vrm; this.root = vrm.scene; this.now = { ...REST }; this.goal = { ...REST }; this.face = {}; this.want = {}; this.talk = {}; this.t = 0; this.nextBlink = 1.4; this.blinkAt = -9; this.dart = [0, 0]; this.nextDart = 0.8; this.seed = 7; this.speed = {};
     for (const k in SHAPES) this.face[k] = 0;
     VRMUtils.rotateVRM0(vrm); this.root.updateMatrixWorld(true); this.skins = [];
-    vrm.scene.traverse((o) => { o.frustumCulled = false; if (!o.morphTargetDictionary) return; o.userData.front = vrm.meta.metaVersion === '0' ? -1 : 1; this.skins.push(o); });
+    vrm.scene.traverse((o) => { o.frustumCulled = false; if (/skirt|mini/.test(o.name) && o.morphTargetInfluences) (this.skirts ||= []).push(o); if (!o.morphTargetDictionary) return; o.userData.front = vrm.meta.metaVersion === '0' ? -1 : 1; this.skins.push(o); });
     const part = this.skins.find((m) => moved(m, 'EYE_Iris_Hide').some(Boolean)), on = moved(part, 'EYE_Iris_Hide'), p = part.geometry.attributes.position, box = [new T.Box3(), new T.Box3()], v = new T.Vector3();
     for (let i = 0; i < p.count; i++) if (on[i]) box[p.getX(i) > 0 ? 0 : 1].expandByPoint(v.fromBufferAttribute(p, i)); this.irises = box.map((b) => b.getCenter(new T.Vector3())); this.irisSize = box[0].max.y - box[0].min.y;
     grow(this.skins, this.irises, look); balance(this.skins, this.irises, look); trimBangs(this.root, this.irises);
@@ -307,7 +307,7 @@ export class Actor {
   hand(side = 'right') { return this.vrm.humanoid.getRawBoneNode(`${side}Hand`); }
   /** 다리와 골반, 자세에 딸린 팔을 움직인다 */
   move(dt) {
-    const b = this.body, S = T.MathUtils.smootherstep, near = (k, to, secs) => { b[k] += T.MathUtils.clamp(to - b[k], -dt / secs, dt / secs); }; near('sit', b.toSit, 0.9); near('walk', b.toWalk, 0.4); const sit = S(b.sit, 0, 1), walk = S(b.walk, 0, 1), { leg, shin, foot, hips } = this.sizes, big = this.root.scale.x, wide = 0.40, cycle = 4 * leg * Math.sin(wide) * 0.86; b.stride += (dt * (b.pace || this.pace)) / big / cycle;
+    const b = this.body, S = T.MathUtils.smootherstep, near = (k, to, secs) => { b[k] += T.MathUtils.clamp(to - b[k], -dt / secs, dt / secs); }; near('sit', b.toSit, 0.9); near('walk', b.toWalk, 0.4); const sit = S(b.sit, 0, 1), walk = S(b.walk, 0, 1), { leg, shin, foot, hips } = this.sizes, big = this.root.scale.x, wide = 0.40, cycle = 4 * leg * Math.sin(wide) * 0.86; b.stride += (dt * (b.pace || this.pace)) / big / cycle; for (const m of this.skirts || []) m.morphTargetInfluences[0] = sit;
     const w = b.stride * Math.PI * 2, knee = b.drop > 0 ? hips - b.drop - this.sizes.gap : hips, rise = T.MathUtils.clamp((foot + shin * 0.985 - knee) / (leg - shin), 0, 0.16), ahead = Math.acos(T.MathUtils.clamp((knee + rise * (leg - shin) - foot) / shin, 0.35, 1)), hip = this.bone('hips'), bow = Math.sin(Math.PI * sit) * 0.5, idle = Math.sin(this.t * 0.31 + this.tempo) * (1 - sit) * (1 - walk);
     const lean = this.now.shift * (1 - sit) * (1 - walk), aside = lean * 0.022; hip.position.set(this.home.x + this.front * (idle * 0.008) + aside, this.home.y - b.drop * sit - walk * (0.018 + 0.016 * Math.cos(w * 2)), this.home.z); hip.rotation.set(0, Math.sin(w) * 0.07 * walk, idle * 0.012 - lean * 0.03); this.bone('spine').rotation.x += this.front * (bow * 0.75 + walk * 0.03); this.bone('chest').rotation.y -= Math.sin(w) * 0.12 * walk;
     for (const [s, d] of [['left', 1], ['right', -1]]) {

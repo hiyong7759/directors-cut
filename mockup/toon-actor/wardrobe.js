@@ -65,12 +65,26 @@ const PLAIN = ['collar', 'stand', 'lapel', 'turtle', 'strap'], keep = (g, f) => 
 /** 천을 몸 뼈대에 붙인다 */
 function sew(vrm, name, geo, map, like) {
   const mesh = new T.SkinnedMesh(geo, like.materials.map((m) => m.clone())); geo.clearGroups(); mesh.material.forEach((m, i) => { geo.addGroup(0, geo.index.count, i); m.userData.sewn = true; m.name = m.isOutline ? `${name} (Outline)` : name; if (m.uniforms?.map) { m.uniforms.map.value = m.uniforms.shadeMultiplyTexture.value = map; for (const k of ['rimMultiplyTexture', 'normalMap', 'shadingShiftTexture', 'outlineWidthMultiplyTexture']) if (m.uniforms[k]) m.uniforms[k].value = null; m.normalMap = null; m.uniforms.emissive?.value.set(0, 0, 0); } if (!m.isOutline) m.side = T.DoubleSide; });
-  mesh.name = name; like.mesh.parent.add(mesh); mesh.position.copy(like.mesh.position); mesh.quaternion.copy(like.mesh.quaternion); mesh.scale.copy(like.mesh.scale); mesh.updateMatrixWorld(true); mesh.bind(like.skeleton, new T.Matrix4()); mesh.frustumCulled = false; return mesh;
+  mesh.morphTargetDictionary = undefined; mesh.name = name; like.mesh.parent.add(mesh); mesh.position.copy(like.mesh.position); mesh.quaternion.copy(like.mesh.quaternion); mesh.scale.copy(like.mesh.scale); mesh.updateMatrixWorld(true); mesh.bind(like.skeleton, new T.Matrix4()); mesh.frustumCulled = false; return mesh;
 }
 /** 그림 이음매에서 갈라진 점들의 면 방향을 하나로 맞춘다. 안 맞추면 옆선에 금이 간다 */
 function even(geo) {
   geo.computeVertexNormals(); const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map(), key = (i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
   for (let i = 0; i < p.count; i++) { const k = key(i), s = sum.get(k) || sum.set(k, new T.Vector3()).get(k); s.x += n.getX(i); s.y += n.getY(i); s.z += n.getZ(i); } for (const s of sum.values()) s.normalize(); for (let i = 0; i < p.count; i++) { const s = sum.get(key(i)); n.setXYZ(i, s.x, s.y, s.z); } return geo;
+}
+
+/** 목둘레 끝을 목 살 속으로 조금 넣는다. 떠 있으면 끝을 따라 검은 잔선이 보인다 */
+function rim(geo, neck) {
+  const p = geo.attributes.position, a = geo.index.array, key = (i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`, used = new Map();
+  for (let i = 0; i < a.length; i += 3) for (let e = 0; e < 3; e++) { const k = [key(a[i + e]), key(a[i + (e + 1) % 3])].sort().join('|'); used.set(k, (used.get(k) || 0) + 1); }
+  const edge = new Set(); for (const [k, n] of used) if (n === 1) k.split('|').forEach((x) => edge.add(x));
+  const top = []; for (let i = 0; i < p.count; i++) if (p.getY(i) > neck - 0.07 && Math.abs(p.getX(i)) < 0.1 && edge.has(key(i))) top.push(i); if (!top.length) return;
+  const mid = top.reduce((s, i) => s + p.getZ(i), 0) / top.length; for (const i of top) { const x = p.getX(i), z = p.getZ(i) - mid, r = Math.hypot(x, z) || 1, k = 1 - 0.009 / r; p.setXYZ(i, x * k, p.getY(i) - 0.002, mid + z * k); }
+}
+/** 앉으면 치마가 다리에 붙는 모양. 안 붙이면 치마가 통처럼 떠서 속이 보인다. actor.js가 앉은 만큼 섞는다 */
+function slim(geo, hip, mid) {
+  const p = geo.attributes.position, to = p.array.slice(); for (let i = 0; i < p.count; i++) { const k = S(hip - p.getY(i), 0.06, 0.24); to[i * 3] = p.getX(i) * (1 - 0.14 * k); to[i * 3 + 2] = mid + (p.getZ(i) - mid) * (1 - (p.getZ(i) < mid ? 0.2 + 0.5 * Math.exp(-((p.getX(i) / 0.035) ** 2)) : 0.6) * k); }
+  geo.morphAttributes.position = [new T.BufferAttribute(to, 3)]; geo.morphTargetsRelative = false;
 }
 
 /** 얼굴형을 섞은 만큼 얼굴 점이 움직인 거리. 살이 아닌 눈동자, 눈썹, 머리카락은 가까운 살을 따라 움직인다 */
@@ -91,6 +105,7 @@ export async function dress(vrm, look, base) {
   const bones = box.bones.map((n) => vrm.scene.getObjectByName(n)), skeleton = new T.Skeleton(bones, bones.map((b) => new T.Matrix4().setPosition(rest(b).negate()))), head = rest(vrm.scene.getObjectByName('J_Bip_C_Head')), like = (mesh) => ({ mesh, skeleton, materials: [].concat(mesh.material) });
   const move = look.face ? mover(box, base, look.face) : null, build = shape(look.build, (n) => rest(vrm.scene.getObjectByName(n)).y), pile = [];
   if (move) { const p = face.geometry.attributes.position, was = p.array.slice(); for (let i = 0; i < p.count; i++) { const d = move(was[i * 3] - head.x, was[i * 3 + 1] - head.y, was[i * 3 + 2] - head.z, 0.0015); p.setXYZ(i, was[i * 3] + d[0], was[i * 3 + 1] + d[1], was[i * 3 + 2] + d[2]); } p.needsUpdate = true; }
+  const high = (n) => rest(vrm.scene.getObjectByName(n)).y;
   const make = (part, own) => {
     const g = new T.BufferGeometry(), n = part.n, pos = own || metres(box, part[base], n); for (let i = 0; i < n; i++) { const p = build(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); pos.set(p, i * 3); }
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(read(box, Float32Array, (base === 'm' && part.uvm) || part.uv, n * 2).slice(), 2)); g.setIndex(new T.BufferAttribute(read(box, Uint16Array, part.i, part.tris * 3).slice(), 1));
@@ -104,6 +119,8 @@ export async function dress(vrm, look, base) {
       // 겹쳐 입은 옷의 안쪽은 지운다. 남겨 두면 배가 나오거나 몸을 굽힐 때 속옷이 겉옷을 뚫고 나온다
       if (over && ['slacks', 'shorts', 'cargo', 'skirt', 'mini', 'long'].includes(name)) keep(g, (i) => y[i * 3 + 1] / 15000 < 0.862); if (look.wear[name].tuck) keep(g, (i) => y[i * 3 + 1] / 15000 > 0.955 || Math.abs(y[i * 3]) / 15000 > 0.2);
       if (over && ['slacks', 'shorts', 'cargo'].includes(name)) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = S(y[i * 3 + 1] / 15000, 0.74, 0.8) * 0.1; p.setXYZ(i, p.getX(i) * (1 - k), p.getY(i), p.getZ(i) * (1 - k * 1.6)); } }
+      if (name === 'knit') rim(g, high('J_Bip_C_Neck'));
+      if (name === 'skirt' || name === 'mini') slim(g, high('J_Bip_C_Hips'), rest(vrm.scene.getObjectByName('J_Bip_L_UpperLeg')).z);
       sew(vrm, `N00_${name}_CLOTH`, even(g), map, like(gown)).userData.flat = PLAIN.includes(name); if (part.cover !== undefined) read(box, Uint8Array, part.cover, Math.ceil(hide.length / 8)).forEach((b, i) => { for (let k = 0; k < 8; k++) if (b & (1 << k)) hide[i * 8 + k] = 1; });
     }
     const body = make(box.parts.body), p = body.attributes.position, uv = body.attributes.uv, ix = [...body.index.array].reduce((out, v, i, all) => { if (i % 3 === 2 && !(hide[all[i - 2]] && hide[all[i - 1]] && hide[v])) out.push(all[i - 2], all[i - 1], v); return out; }, []); body.setIndex(ix);
@@ -125,7 +142,7 @@ export async function dress(vrm, look, base) {
 /** 체형. belly는 배, wide는 살집(1이 보통) */
 function shape({ belly = 0, wide = 1 } = {}, high) {
   const waist = high('J_Bip_C_Spine'), neck = high('J_Bip_C_Neck'), hip = high('J_Bip_C_Hips');
-  return (x, y, z) => { if (Math.abs(x) > 0.24 || y > neck) return [x, y, z]; const k = S(neck - y, 0, 0.16) * (0.35 + 0.65 * S(y, hip - 0.35, hip - 0.05)) * (1 - S(Math.abs(x), 0.15, 0.24)), b = belly * Math.exp(-(((y - waist - 0.03) / 0.13) ** 2)); return [x * (1 + (wide - 1) * k + b * 0.9), y, z * (1 + (wide - 1) * k) - Math.max(0, -z + 0.03) * b * 2.6 + Math.max(0, z) * b * 0.8]; };
+  return (x, y, z) => { if (Math.abs(x) > 0.24 || y > neck) return [x, y, z]; const k = S(neck - y, 0, 0.16) * (0.35 + 0.65 * S(y, hip - 0.35, hip - 0.05)) * (1 - S(Math.abs(x), 0.15, 0.24)), b = belly * Math.exp(-(((y - waist - 0.03) / (y < waist + 0.03 ? 0.27 : 0.13)) ** 2)); return [x * (1 + (wide - 1) * k + b * 0.9), y, z * (1 + (wide - 1) * k) - Math.max(0, -z + 0.03) * b * 2.6 ]; };
 }
 
 function paintFace(list, { hair, eye, years = 0, beard = 0 }) {
