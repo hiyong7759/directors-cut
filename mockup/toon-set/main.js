@@ -66,7 +66,7 @@ function redo() { const t = film.t; pause(); settle(S.plan); film.compile(); fil
 /** 조감독이 읽어 낸 성별과 나이가 짐작과 다르면 그 배역만 다시 정한다. 감독이 고른 배우는 그대로 둔다 */
 async function recast(p, { sexes = {}, ages = {} }) {
   const right = (n) => { const r = ROSTER.find((x) => x.id === (p.cast || S.cast)[n]); return !r || p.chosen?.[n] || ((!sexes[n] || r.sex === sexes[n]) && (!+ages[n] || Math.abs(r.age - ages[n]) < 13)); }, wrong = p.people.filter((n) => !right(n)); Object.assign(p, { sexes, ages }); if (!wrong.length) return;
-  for (const n of wrong) delete S.cast[n]; S.cast = p.cast = casting(p); for (const q of S.scenes) if (q !== p && q.cast) for (const n of wrong) if (q.people.includes(n) && !q.chosen?.[n]) { q.sexes = { ...q.sexes, [n]: sexes[n] }; q.ages = { ...q.ages, [n]: ages[n] }; q.cast = { ...q.cast, [n]: p.cast[n] }; } for (const q of S.scenes) for (const b of q.beats) if (wrong.includes(b.who)) b.voice = null;
+  S.cast = Object.fromEntries(Object.entries(S.cast).filter(([n]) => !wrong.includes(n))); S.cast = p.cast = casting(p); // 앞의 배역표는 세트를 짓는 중에 쓰고 있을 수 있어 고치지 않고 새로 만든다 for (const q of S.scenes) if (q !== p && q.cast) for (const n of wrong) if (q.people.includes(n) && !q.chosen?.[n]) { q.sexes = { ...q.sexes, [n]: sexes[n] }; q.ages = { ...q.ages, [n]: ages[n] }; q.cast = { ...q.cast, [n]: p.cast[n] }; } for (const q of S.scenes) for (const b of q.beats) if (wrong.includes(b.who)) b.voice = null;
   if (p !== S.plan) return crew.kick(); while (S.busy) await new Promise((r) => setTimeout(r, 100)); if (p !== S.plan) return; const on = S.playing, i = film.cutAt(), t = film.t < 3 ? 0 : film.cuts[i].at; if (await shoot(p, { keep: true, from: t }) && on) play(t);
 }
 /** 조감독이 세트를 정한다. 대사마다 정해 둔 것은 건드리지 않는다 */
