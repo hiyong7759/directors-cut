@@ -9,6 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quate
 // 배우가 가진 자세에 없는 손 자리. 오른손 기준이고 왼손은 저절로 뒤집힌다
 const HAND = {
   umbrella: ['chest', [-0.2, 0.0, 0.17], [0.5, 0.35, 0.8], [1, 0.1, -0.3], [-0.6, -1, -0.3]],
+  pocket: ['hips', [-0.19, 0.03, 0.05], [0.25, -1, 0.15], [1, 0.1, -0.2], [-0.8, -0.3, -0.9]], up: ['chest', [-0.27, 0.3, 0.12], [-0.05, 1, 0.05], [0, -0.05, 1], [-1, -0.6, -0.1], true],
   keep: ['hips', [-0.1, 0.2, 0.23], [0.8, 0.1, 0.55], [0.5, 0, -0.85], [-0.8, -1, -0.3]], talk: ['chest', [-0.2, -0.1, 0.3], [-0.1, 0.25, 1], [0.55, 0.8, 0.1], [-0.8, -1, -0.2], true], clerk: ['hips', [-0.13, 0.13, 0.26], [0.6, -0.05, 0.8], [0.1, -1, 0], [-1, -0.5, -0.4], true], lap: ['hips', [-0.07, 0.13, 0.24], [0.6, -0.1, 0.8], [0.1, -1, 0], [-1, -0.6, -0.5], true],
 };
 const GRIPS = { phone: 'phone', letter: 'flat', papers: 'flat', book: 'flat', photo: 'flat', money: 'flat', bankbook: 'flat', bouquet: 'stem', coffee: 'cup', papercup: 'cup', beer: 'cup', soju: 'cup', wine: 'cup', bag: 'bag' }, FLAT = ['flat', 'phone'];
@@ -27,13 +28,13 @@ export class Body {
   /** 침대에서는 다리를 앞으로 뻗는다 */
   stretch() { for (const side of ['left', 'right']) { const d = side === 'left' ? 1 : -1, q = Q().setFromUnitVectors(V(0, -1, 0), V(0.09 * d * this.sign, 0.02, this.sign).normalize()); this.actor.bone(`${side}UpperLeg`).quaternion.copy(q); this.actor.bone(`${side}LowerLeg`).quaternion.identity(); this.actor.bone(`${side}Foot`).quaternion.identity(); } }
   /** 두 사람 사이의 한 점으로 손을 뻗는다 */
-  toMeet() { const c = this.actor.bone('chest'), r = this.actor.root, n = this.actor.vrm.humanoid.normalizedHumanBonesRoot; n.updateWorldMatrix(true, true); const own = r.quaternion.clone().multiply(n.quaternion), way = c.getWorldQuaternion(Q()).multiply(own.invert()), at = this.meet.clone().sub(c.getWorldPosition(V())).applyQuaternion(way.invert()).divideScalar(r.getWorldScale(V()).x); at.x -= 0.05; if (this.left) at.x *= -1; return { from: c, at, finger: V(0.15, 0.08, 1), palm: FLAT.includes(GRIPS[this.item]) || !this.item ? V(0.25, 1, -0.05) : V(1, 0.1, 0), pole: V(-0.7, -1, -0.2) }; }
+  toMeet() { const c = this.actor.bone('chest'), r = this.actor.root, n = this.actor.vrm.humanoid.normalizedHumanBonesRoot; n.updateWorldMatrix(true, true); const own = r.quaternion.clone().multiply(n.quaternion), way = c.getWorldQuaternion(Q()).multiply(own.invert()), at = this.meet.clone().sub(c.getWorldPosition(V())).applyQuaternion(way.invert()).divideScalar(r.getWorldScale(V()).x); at.x -= 0.05; if (this.left) at.x *= -1; return { from: c, at, finger: V(0.15, 0.08, 1), palm: FLAT.includes(GRIPS[this.item]) ? V(0.25, 1, -0.05) : V(1, 0.1, 0), pole: V(-0.7, -1, -0.2) }; }
   spot(name) { if (name === 'pass') return this.toMeet(); const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
   /** 자세를 바꾼다. 바로 바꾸려면 secs를 0으로 준다 */
   take(pose, secs = 0.7) {
-    this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, clerk: 1, bed: 1 }[pose];
+    this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, pocket: 1, up: 1, clerk: 1, bed: 1 }[pose];
     if (this.walking) a.pose('walk', { pace: this.speed }); else if (!own) a.pose(pose, { ...base, sit: sit || pose === 'sit' || pose === 'table' }); else a.pose(sit ? (this.top && pose !== 'bed' ? 'table' : 'sit') : 'stand', { ...base, sit });
-    if (own) { if (pose === 'clerk') b.right_ = b.left_ = this.spot('clerk'); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
+    if (own) { if (pose === 'clerk' || pose === 'up') b.right_ = b.left_ = this.spot(pose); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
     if (!b.toSit && b.sit > 0.01) b.drop = low; // 일어서는 동안에는 앉은 높이에서 서서히 올라온다. 바로 바꾸면 한순간에 솟아 머리카락이 튄다
     if (!secs) { b.sit = b.toSit; b.walk = b.toWalk; for (const s of ['left', 'right']) { b[s] = b[`${s}_`] ? 1 : 0; if (b[`${s}_`]) b[`${s}Last`] = b[`${s}_`]; } }
   }
@@ -62,7 +63,7 @@ export class Body {
   /** 상대 얼굴이 몸 정면에서 몇 도에 있는지 */
   toward(to) { return () => { if (this.away || !to?.group.visible) return { yaw: 0, pitch: 0 }; const h = this.headAt(), p = to.headAt(), a = Math.atan2(p.x - h.x, p.z - h.z) - this.group.rotation.y; return { yaw: T.MathUtils.clamp(T.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))), -82, 82), pitch: T.MathUtils.clamp(T.MathUtils.radToDeg(Math.atan2(h.y - p.y, Math.hypot(p.x - h.x, p.z - h.z))), -30, 34) }; }; }
   /** 연기 시간표를 맡긴다. wait는 목소리가 나오기까지 남은 초 */
-  play(score, to, wait, voice) { this.last = null; this.look = null; this.actor.play(score, { wait, toward: this.toward(to), hold: this.hand ? (this.pose === 'open' ? 'both' : this.left ? 'left' : 'right') : null, voice }); }
+  play(score, to, wait, voice) { this.last = null; this.look = null; this.actor.play(score, { wait, toward: this.toward(to), hold: this.yield ? 'both' : this.hand ? (this.pose === 'open' ? 'both' : this.left ? 'left' : 'right') : null, voice }); }
   apply() { const c = this.last || {}, b = { ...(c.body || {}) }; if (this.look) { const h = this.headAt(), a = Math.atan2(this.look.x - h.x, this.look.z - h.z) - this.group.rotation.y, yaw = T.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))), far = Math.hypot(this.look.x - h.x, this.look.z - h.z), pitch = T.MathUtils.radToDeg(Math.atan2(h.y - this.look.y, far)); b.yaw = T.MathUtils.clamp((b.yaw || 0) + yaw * 0.72, -62, 62); b.lookX = T.MathUtils.clamp((b.lookX || 0) + yaw * 0.2, -26, 26); b.pitch = T.MathUtils.clamp((b.pitch || 0) + pitch * 0.5, -22, 26); b.lookY = T.MathUtils.clamp((b.lookY || 0) + pitch * 0.3, -18, 18); } this.actor.cue({ ...c, body: b }); this.actor.goal.yaw = b.yaw || 0; }
   step(dt) {
     const p = this.path;

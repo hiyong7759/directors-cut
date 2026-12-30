@@ -39,7 +39,7 @@ ${scenes > 1 ? '- 장면마다 "장소:" 줄로 새로 시작한다. 장소나 �
 const COLORS = '#rrggbb', keys = (o, f) => Object.entries(o).map(([k, v]) => `${k}(${f(v)})`).join(', ');
 /** 세트를 정한다. 장소, 시간, 날씨, 물건, 인물 */
 export async function stage(script, signal) {
-  const inside = Object.entries(PROPS).filter(([, p]) => !p.out && !p.on && p.words.length), outside = Object.entries(PROPS).filter(([, p]) => p.out || p.floor), small = Object.entries(PROPS).filter(([, p]) => p.on), names = (l) => l.map(([k, p]) => `${k}(${p.name})`).join(', ');
+  const inside = Object.entries(PROPS).filter(([, p]) => !p.quiet && !p.out && !p.on && p.words.length), outside = Object.entries(PROPS).filter(([, p]) => p.out || p.floor), small = Object.entries(PROPS).filter(([, p]) => p.on), names = (l) => l.map(([k, p]) => `${k}(${p.name})`).join(', ');
   const plan = readJson(await ask('장면 준비', `너는 영화 조감독이다. 대본을 읽고 세트를 준비한다. 감독이 원하는 분위기가 화면에 보이게 고른다.
 
 ## 고를 수 있는 것
