@@ -28,11 +28,11 @@ export class Body {
   /** 침대에서는 다리를 앞으로 뻗는다 */
   stretch() { for (const side of ['left', 'right']) { const d = side === 'left' ? 1 : -1, q = Q().setFromUnitVectors(V(0, -1, 0), V(0.09 * d * this.sign, 0.02, this.sign).normalize()); this.actor.bone(`${side}UpperLeg`).quaternion.copy(q); this.actor.bone(`${side}LowerLeg`).quaternion.identity(); this.actor.bone(`${side}Foot`).quaternion.identity(); } }
   /** 두 사람 사이의 한 점으로 손을 뻗는다 */
-  toMeet() { const c = this.actor.bone('chest'), r = this.actor.root, n = this.actor.vrm.humanoid.normalizedHumanBonesRoot; n.updateWorldMatrix(true, true); const own = r.quaternion.clone().multiply(n.quaternion), way = c.getWorldQuaternion(Q()).multiply(own.invert()), at = this.meet.clone().sub(c.getWorldPosition(V())).applyQuaternion(way.invert()).divideScalar(r.getWorldScale(V()).x); at.x -= 0.05; if (this.left) at.x *= -1; return { from: c, at, finger: V(0.15, 0.08, 1), palm: FLAT.includes(GRIPS[this.item]) ? V(0.25, 1, -0.05) : V(1, 0.1, 0), pole: V(-0.7, -1, -0.2) }; }
+  toMeet() { const c = this.actor.bone('chest'), r = this.actor.root, n = this.actor.vrm.humanoid.normalizedHumanBonesRoot; n.updateWorldMatrix(true, true); const own = r.quaternion.clone().multiply(n.quaternion), way = c.getWorldQuaternion(Q()).multiply(own.invert()), at = this.meet.clone().sub(c.getWorldPosition(V())).applyQuaternion(way.invert()).divideScalar(r.getWorldScale(V()).x); at.x -= 0.05; if (this.left) at.x *= -1; return { from: c, at, finger: V(0.15, 0.08, 1), palm: FLAT.includes(GRIPS[this.item || this.expect]) ? V(0.25, 1, -0.05) : V(1, 0.1, 0), pole: V(-0.7, -1, -0.2) }; }
   spot(name) { if (name === 'pass') return this.toMeet(); const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
   /** 자세를 바꾼다. 바로 바꾸려면 secs를 0으로 준다 */
   take(pose, secs = 0.7) {
-    if (pose === 'hold' && GRIPS[this.item] === 'small') pose = 'small'; this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, pocket: 1, up: 1, clerk: 1, bed: 1 }[pose];
+    if ((pose === 'hold' && GRIPS[this.item] === 'small') || (['hold', 'keep'].includes(pose) && GRIPS[this.item] === 'flat')) pose = 'small'; /* 봉투나 통장은 손바닥에 뉘어 든다. 세우면 판자를 든 것 같다 */ this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, pocket: 1, up: 1, clerk: 1, bed: 1 }[pose];
     if (this.walking) a.pose('walk', { pace: this.speed }); else if (!own) a.pose(pose, { ...base, sit: sit || pose === 'sit' || pose === 'table' }); else a.pose(sit ? (this.top && pose !== 'bed' ? 'table' : 'sit') : 'stand', { ...base, sit });
     if (own) { if (pose === 'clerk' || pose === 'up') b.right_ = b.left_ = this.spot(pose); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
     if (!b.toSit && b.sit > 0.01) b.drop = low; // 일어서는 동안에는 앉은 높이에서 서서히 올라온다. 바로 바꾸면 한순간에 솟아 머리카락이 튄다
@@ -46,7 +46,7 @@ export class Body {
   spin(ry, secs = 0.8) { this.path = { from: this.group.position.clone(), to: this.group.position.clone(), secs, t: 0, ry, start: this.group.rotation.y, dir: null }; }
   /** 손에 물건을 쥐여 준다. 없애려면 null */
   carry(id, opt = {}) {
-    if (this.hand) { this.hand.removeFromParent(); this.hand.traverse((o) => o.geometry?.dispose()); this.hand = null; } this.item = id; if (!id) this.actor.clasp(null); this.left = id === 'umbrella' && this.group.position.x < 0; // 우산대가 얼굴을 가리지 않게 카메라에서 먼 손에 든다
+    if (this.hand) { this.hand.removeFromParent(); this.hand.traverse((o) => o.geometry?.dispose()); this.hand = null; } this.item = id; this.expect = null; if (!id) this.actor.clasp(null); this.left = id === 'umbrella' && this.group.position.x < 0; // 우산대가 얼굴을 가리지 않게 카메라에서 먼 손에 든다
     if (!id || !PROPS[id]) return; const k = new Kit(), g = new T.Group(); k.layer = this.layer ?? 0; PROPS[id].make(k, opt); k.build(g); g.traverse((o) => { if (o.isMesh) { o.layers.set(this.layer ?? 0); o.castShadow = true; } }); this.hand = g; this.group.add(g); g.userData.id = id; this.slip = opt.from ? { from: opt.from, t: 0 } : null; this.grasp();
   }
   /** 물건에 맞게 손가락을 굽힌다. 우산처럼 정해 둔 것이 없는 물건은 손바닥 자리에 세워 둔다 */
