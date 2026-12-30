@@ -47,6 +47,10 @@ const TRIM = {
   uniform({ fill, line, dot, both, g }, o) { TRIM.shirt({ line, dot }, { ...o, button: '#c9ccd2' }); const d = shade(o.color, 0.6); both((s) => { line(d, 2.5, [[0.032 * s, 1.15], [0.09 * s, 1.15], [0.09 * s, 1.08], [0.032 * s, 1.08], [0.032 * s, 1.15]]); line(d, 2.5, [[0.032 * s, 1.128], [0.061 * s, 1.118], [0.09 * s, 1.128]]); }); fill('#d6b254', [[0.05, 1.19], [0.061, 1.197], [0.072, 1.19], [0.07, 1.172], [0.061, 1.163], [0.052, 1.172]]); g.fillStyle = o.badge || '#22304e'; g.beginPath(); g.ellipse(876, 215, 26, 62, 0, 0, 7); g.fill(); if (o.tie) fill(o.tie, [[0.013, 1.29], [-0.013, 1.29], [-0.018, 1.07], [0, 1.05], [0.018, 1.07]]); },
   zip({ line, both }, { color }) { const d = shade(color, 0.55); line(d, 5, [[0, 1.33], [0, 0.76]]); line('#b9bcc2', 1.6, [[0, 1.33], [0, 0.76]]); both((s) => line(d, 3, [[0.055 * s, 0.95], [0.09 * s, 0.89]])); },
   hood({ line, both }, { color }) { const d = shade(color, 0.6); both((s) => { line(d, 10, [[0.075 * s, 1.31], [0.04 * s, 1.235], [0, 1.215]]); line('#eee9df', 4, [[0.026 * s, 1.222], [0.03 * s, 1.14]]); }); line(d, 3, [[0.085, 0.86], [0.065, 0.95], [-0.065, 0.95], [-0.085, 0.86]]); },
+  /** 직업이 보이는 옷. 소매 칸을 다른 색으로 칠하면 조끼가 된다 */
+  vest({ g, fill, line, both }, { color, inner = '#f0efe9', tag = 1, bright }) { const d = shade(color, 0.6); g.fillStyle = inner; g.fillRect(715, 0, 309, N); fill(inner, [[0.066, 1.34], [0.045, 1.25], [0, 1.15], [-0.045, 1.25], [-0.066, 1.34]]); both((s) => line(d, 6, [[0.066 * s, 1.33], [0.045 * s, 1.25], [0, 1.15]])); line(d, 4, [[0, 1.15], [0, 0.76]]); both((s) => line(d, 3, [[0.03 * s, 0.93], [0.1 * s, 0.93], [0.1 * s, 0.84]])); if (bright) { for (const back of [0, 1]) { both((s) => line(bright, 20, [[0.075 * s, 1.32], [0.075 * s, 0.78]], back)); line(bright, 30, [[-0.17, 1.0], [0.17, 1.0]], back); } } if (tag) { fill('#fbfbf6', [[0.045, 1.13], [0.1, 1.13], [0.1, 1.1], [0.045, 1.1]]); line(d, 1.5, [[0.053, 1.115], [0.092, 1.115]]); } },
+  space({ g, fill, line, both }, { color, accent = '#d9702f' }) { const d = shade(color, 0.62); both((s) => { line(accent, 16, [[0.12 * s, 1.3], [0.105 * s, 0.76]]); line(d, 2.5, [[0.135 * s, 1.3], [0.12 * s, 0.76]]); }); fill('#4a525e', [[-0.06, 1.17], [0.06, 1.17], [0.06, 1.075], [-0.06, 1.075]]); line('#22272f', 3, [[-0.06, 1.17], [0.06, 1.17], [0.06, 1.075], [-0.06, 1.075], [-0.06, 1.17]]); fill('#7fd0c4', [[-0.048, 1.155], [0.008, 1.155], [0.008, 1.118], [-0.048, 1.118]]); for (const [x, c] of [[0.022, '#e2574a'], [0.034, '#f0c04a'], [0.046, '#6fc27a']]) line(c, 7, [[x, 1.135], [x, 1.136]]); line(d, 5, [[0, 1.33], [0, 1.18]]); line(d, 5, [[-0.17, 0.98], [0.17, 0.98]]); line(d, 5, [[-0.17, 0.98], [0.17, 0.98]], 1); g.fillStyle = accent; g.fillRect(740, 330, 284, 46); g.fillStyle = '#2f4f8f'; g.beginPath(); g.ellipse(876, 215, 30, 68, 0, 0, 7); g.fill(); },
+  card({ fill, line, both }) { both((s) => line('#2b4f9a', 5, [[0.07 * s, 1.31], [0.045 * s, 1.2], [0.004 * s, 1.09]])); fill('#f7f7f2', [[-0.026, 1.09], [0.026, 1.09], [0.026, 1.0], [-0.026, 1.0]]); fill('#2b4f9a', [[-0.026, 1.09], [0.026, 1.09], [0.026, 1.073], [-0.026, 1.073]]); fill('#c9a58e', [[-0.012, 1.066], [0.012, 1.066], [0.012, 1.03], [-0.012, 1.03]]); line('#8a8f98', 1.5, [[-0.016, 1.015], [0.016, 1.015]]); },
   crew({ line, both }, { color }) { const d = shade(color, 0.72); both((s) => line(d, 9, [[0.07 * s, 1.31], [0.05 * s, 1.262], [0, 1.246]])); },
 };
 const fabric = (o) => sheet(N, N, (g) => { g.fillStyle = o.color; g.fillRect(0, 0, N, N); if (o.weave) WEAVE[o.weave](g, o.accent || shade(o.color, 0.7)); folds(g, o.fold ?? 1); g.fillStyle = shade(o.cuff || o.color, o.cuff ? 1 : 0.86); g.fillRect(740, o.short ? 1010 : 905, 284, 119); for (const t of [o.trim || []].flat()) TRIM[t](pen(g), o); });
@@ -61,12 +65,26 @@ const PLAIN = ['collar', 'stand', 'lapel', 'turtle', 'strap'], keep = (g, f) => 
 /** 천을 몸 뼈대에 붙인다 */
 function sew(vrm, name, geo, map, like) {
   const mesh = new T.SkinnedMesh(geo, like.materials.map((m) => m.clone())); geo.clearGroups(); mesh.material.forEach((m, i) => { geo.addGroup(0, geo.index.count, i); m.userData.sewn = true; m.name = m.isOutline ? `${name} (Outline)` : name; if (m.uniforms?.map) { m.uniforms.map.value = m.uniforms.shadeMultiplyTexture.value = map; for (const k of ['rimMultiplyTexture', 'normalMap', 'shadingShiftTexture', 'outlineWidthMultiplyTexture']) if (m.uniforms[k]) m.uniforms[k].value = null; m.normalMap = null; m.uniforms.emissive?.value.set(0, 0, 0); } if (!m.isOutline) m.side = T.DoubleSide; });
-  mesh.name = name; like.mesh.parent.add(mesh); mesh.position.copy(like.mesh.position); mesh.quaternion.copy(like.mesh.quaternion); mesh.scale.copy(like.mesh.scale); mesh.updateMatrixWorld(true); mesh.bind(like.skeleton, new T.Matrix4()); mesh.frustumCulled = false; return mesh;
+  mesh.morphTargetDictionary = undefined; mesh.name = name; like.mesh.parent.add(mesh); mesh.position.copy(like.mesh.position); mesh.quaternion.copy(like.mesh.quaternion); mesh.scale.copy(like.mesh.scale); mesh.updateMatrixWorld(true); mesh.bind(like.skeleton, new T.Matrix4()); mesh.frustumCulled = false; return mesh;
 }
 /** 그림 이음매에서 갈라진 점들의 면 방향을 하나로 맞춘다. 안 맞추면 옆선에 금이 간다 */
 function even(geo) {
   geo.computeVertexNormals(); const p = geo.attributes.position, n = geo.attributes.normal, sum = new Map(), key = (i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`;
   for (let i = 0; i < p.count; i++) { const k = key(i), s = sum.get(k) || sum.set(k, new T.Vector3()).get(k); s.x += n.getX(i); s.y += n.getY(i); s.z += n.getZ(i); } for (const s of sum.values()) s.normalize(); for (let i = 0; i < p.count; i++) { const s = sum.get(key(i)); n.setXYZ(i, s.x, s.y, s.z); } return geo;
+}
+
+/** 목둘레 끝을 목 살 속으로 조금 넣는다. 떠 있으면 끝을 따라 검은 잔선이 보인다 */
+function rim(geo, neck) {
+  const p = geo.attributes.position, a = geo.index.array, key = (i) => `${Math.round(p.getX(i) * 2e4)},${Math.round(p.getY(i) * 2e4)},${Math.round(p.getZ(i) * 2e4)}`, used = new Map();
+  for (let i = 0; i < a.length; i += 3) for (let e = 0; e < 3; e++) { const k = [key(a[i + e]), key(a[i + (e + 1) % 3])].sort().join('|'); used.set(k, (used.get(k) || 0) + 1); }
+  const edge = new Set(); for (const [k, n] of used) if (n === 1) k.split('|').forEach((x) => edge.add(x));
+  const top = []; for (let i = 0; i < p.count; i++) if (p.getY(i) > neck - 0.07 && Math.abs(p.getX(i)) < 0.1 && edge.has(key(i))) top.push(i); if (!top.length) return;
+  const mid = top.reduce((s, i) => s + p.getZ(i), 0) / top.length; for (const i of top) { const x = p.getX(i), z = p.getZ(i) - mid, r = Math.hypot(x, z) || 1, k = 1 - 0.009 / r; p.setXYZ(i, x * k, p.getY(i) - 0.002, mid + z * k); }
+}
+/** 앉으면 치마가 다리에 붙는 모양. 안 붙이면 치마가 통처럼 떠서 속이 보인다. actor.js가 앉은 만큼 섞는다 */
+function slim(geo, hip, mid) {
+  const p = geo.attributes.position, to = p.array.slice(); for (let i = 0; i < p.count; i++) { const k = S(hip - p.getY(i), 0.06, 0.24); to[i * 3] = p.getX(i) * (1 - 0.14 * k); to[i * 3 + 2] = mid + (p.getZ(i) - mid) * (1 - (p.getZ(i) < mid ? 0.2 + 0.5 * Math.exp(-((p.getX(i) / 0.035) ** 2)) : 0.6) * k); }
+  geo.morphAttributes.position = [new T.BufferAttribute(to, 3)]; geo.morphTargetsRelative = false;
 }
 
 /** 얼굴형을 섞은 만큼 얼굴 점이 움직인 거리. 살이 아닌 눈동자, 눈썹, 머리카락은 가까운 살을 따라 움직인다 */
@@ -87,6 +105,7 @@ export async function dress(vrm, look, base) {
   const bones = box.bones.map((n) => vrm.scene.getObjectByName(n)), skeleton = new T.Skeleton(bones, bones.map((b) => new T.Matrix4().setPosition(rest(b).negate()))), head = rest(vrm.scene.getObjectByName('J_Bip_C_Head')), like = (mesh) => ({ mesh, skeleton, materials: [].concat(mesh.material) });
   const move = look.face ? mover(box, base, look.face) : null, build = shape(look.build, (n) => rest(vrm.scene.getObjectByName(n)).y), pile = [];
   if (move) { const p = face.geometry.attributes.position, was = p.array.slice(); for (let i = 0; i < p.count; i++) { const d = move(was[i * 3] - head.x, was[i * 3 + 1] - head.y, was[i * 3 + 2] - head.z, 0.0015); p.setXYZ(i, was[i * 3] + d[0], was[i * 3 + 1] + d[1], was[i * 3 + 2] + d[2]); } p.needsUpdate = true; }
+  const high = (n) => rest(vrm.scene.getObjectByName(n)).y;
   const make = (part, own) => {
     const g = new T.BufferGeometry(), n = part.n, pos = own || metres(box, part[base], n); for (let i = 0; i < n; i++) { const p = build(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); pos.set(p, i * 3); }
     g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(read(box, Float32Array, (base === 'm' && part.uvm) || part.uv, n * 2).slice(), 2)); g.setIndex(new T.BufferAttribute(read(box, Uint16Array, part.i, part.tris * 3).slice(), 1));
@@ -100,6 +119,8 @@ export async function dress(vrm, look, base) {
       // 겹쳐 입은 옷의 안쪽은 지운다. 남겨 두면 배가 나오거나 몸을 굽힐 때 속옷이 겉옷을 뚫고 나온다
       if (over && ['slacks', 'shorts', 'cargo', 'skirt', 'mini', 'long'].includes(name)) keep(g, (i) => y[i * 3 + 1] / 15000 < 0.862); if (look.wear[name].tuck) keep(g, (i) => y[i * 3 + 1] / 15000 > 0.955 || Math.abs(y[i * 3]) / 15000 > 0.2);
       if (over && ['slacks', 'shorts', 'cargo'].includes(name)) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = S(y[i * 3 + 1] / 15000, 0.74, 0.8) * 0.1; p.setXYZ(i, p.getX(i) * (1 - k), p.getY(i), p.getZ(i) * (1 - k * 1.6)); } }
+      if (name === 'knit') rim(g, high('J_Bip_C_Neck'));
+      if (name === 'skirt' || name === 'mini') slim(g, high('J_Bip_C_Hips'), rest(vrm.scene.getObjectByName('J_Bip_L_UpperLeg')).z);
       sew(vrm, `N00_${name}_CLOTH`, even(g), map, like(gown)).userData.flat = PLAIN.includes(name); if (part.cover !== undefined) read(box, Uint8Array, part.cover, Math.ceil(hide.length / 8)).forEach((b, i) => { for (let k = 0; k < 8; k++) if (b & (1 << k)) hide[i * 8 + k] = 1; });
     }
     const body = make(box.parts.body), p = body.attributes.position, uv = body.attributes.uv, ix = [...body.index.array].reduce((out, v, i, all) => { if (i % 3 === 2 && !(hide[all[i - 2]] && hide[all[i - 1]] && hide[v])) out.push(all[i - 2], all[i - 1], v); return out; }, []); body.setIndex(ix);
@@ -121,7 +142,7 @@ export async function dress(vrm, look, base) {
 /** 체형. belly는 배, wide는 살집(1이 보통) */
 function shape({ belly = 0, wide = 1 } = {}, high) {
   const waist = high('J_Bip_C_Spine'), neck = high('J_Bip_C_Neck'), hip = high('J_Bip_C_Hips');
-  return (x, y, z) => { if (Math.abs(x) > 0.24 || y > neck) return [x, y, z]; const k = S(neck - y, 0, 0.16) * (0.35 + 0.65 * S(y, hip - 0.35, hip - 0.05)) * (1 - S(Math.abs(x), 0.15, 0.24)), b = belly * Math.exp(-(((y - waist - 0.03) / 0.13) ** 2)); return [x * (1 + (wide - 1) * k + b * 0.9), y, z * (1 + (wide - 1) * k) - Math.max(0, -z + 0.03) * b * 2.6 + Math.max(0, z) * b * 0.8]; };
+  return (x, y, z) => { if (Math.abs(x) > 0.24 || y > neck) return [x, y, z]; const k = S(neck - y, 0, 0.16) * (0.35 + 0.65 * S(y, hip - 0.35, hip - 0.05)) * (1 - S(Math.abs(x), 0.15, 0.24)), b = belly * Math.exp(-(((y - waist - 0.03) / (y < waist + 0.03 ? 0.27 : 0.13)) ** 2)); return [x * (1 + (wide - 1) * k + b * 0.9), y, z * (1 + (wide - 1) * k) - Math.max(0, -z + 0.03) * b * 2.6 ]; };
 }
 
 function paintFace(list, { hair, eye, years = 0, beard = 0 }) {
@@ -142,6 +163,11 @@ function paintFace(list, { hair, eye, years = 0, beard = 0 }) {
 export function trinkets(actor, look) {
   const head = actor.vrm.humanoid.getRawBoneNode('head'), eyes = actor.irises, at = new T.Vector3(), front = Math.sign(eyes[0].z) || 1, skin = actor.skins.find((m) => /_Face_00_SKIN/.test([].concat(m.material)[0].name)); for (let o = head; o && o !== actor.root; o = o.parent) at.add(o.position);
   const put = (geo, color, more = {}) => { const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color, roughness: 0.6, ...more })); m.castShadow = true; m.frustumCulled = false; head.add(m); return m; }, spot = (x, y, z) => new T.Vector3(x, y, z).sub(at);
+  if (look.wear?.lapel) { // 옷깃과 셔츠 사이 틈으로 옷 속이 들여다보인다. 셔츠 어깨를 한 겹 받쳐 막는다
+    const chest = actor.vrm.humanoid.getRawBoneNode('upperChest') || actor.vrm.humanoid.getRawBoneNode('chest'), n = actor.vrm.humanoid.getRawBoneNode('neck'), base = new T.Vector3(), up = new T.Vector3(); for (let o = chest; o && o !== actor.root; o = o.parent) base.add(o.position); for (let o = n; o && o !== actor.root; o = o.parent) up.add(o.position);
+    const v = [], ix = [], rows = [[0.046, 0.052, 0.034, 0.008], [0.072, 0.066, 0.018, 0.01], [0.096, 0.068, -0.006, 0.008]], N2 = 32; rows.forEach(([rx, rz, y, z], r) => { for (let i = 0; i <= N2; i++) { const a = (i / N2) * Math.PI * 2; v.push(up.x + Math.sin(a) * rx - base.x, up.y + y - base.y - Math.max(0, Math.cos(a)) * 0.022, up.z + front * (Math.cos(a) * rz + z) - base.z); if (r && i) { const k = r * (N2 + 1) + i, b = k - N2 - 1; ix.push(k - 1, b - 1, k, k, b - 1, b); } } });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setIndex(ix); g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: look.wear.jacket.inner || '#f2f0ea', roughness: 0.9, side: T.DoubleSide })); m.frustumCulled = false; chest.add(m);
+  }
   if (look.glasses) {
     const p = skin.geometry.attributes.position; let z = 0; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.075 && Math.abs(p.getX(i)) > 0.02 && Math.abs(p.getY(i) - eyes[0].y) < 0.022) z = Math.max(z, p.getZ(i) * front); z = (z + 0.006) * front;
     const y = eyes[0].y - 0.003, w = 0.027, h = 0.0225, rod = (a, b) => put(new T.TubeGeometry(new T.LineCurve3(a, b), 1, 0.0011, 6), look.glasses, { metalness: 0.3 });

@@ -21,7 +21,7 @@ export const VOICES = {
   grandpa: { mix: { 9: 0.6, 5: 0.6, 7: -0.2 }, size: 0.95, pace: 0.8, hz: 103 }, police: { mix: { 7: 1 }, size: 1.03, pace: 1.05, hz: 110 },
   schoolboy: { mix: { 5: 0.7, 7: 0.5, 9: -0.2 }, size: 1.2, pace: 1.08, hz: 136 }, doctor: { mix: { 9: 1 }, size: 1.02, pace: 0.98, hz: 88 },
   courier: { mix: { 8: 1.3, 7: -0.3 }, size: 0.95, pace: 1.1, hz: 118 }, heavy: { mix: { 6: 0.4, 9: 0.6 }, size: 0.88, pace: 0.95, hz: 84 },
-  guest: { mix: { 7: 0.5, 8: 0.5 }, size: 1.12, pace: 1.04, hz: 120 },
+  guest: { mix: { 7: 0.35, 8: 0.25, 5: 0.4 }, size: 1.2, pace: 1.06, hz: 172 },
 };
 /** 말투를 모델에게 시키는 값. 빠르기, 세기, 숨, 문장 끝이다. 높낮이와 떨림은 prosody.js의 MELODY가 맡는다. size는 목이 조이거나 풀리는 만큼만 아주 조금 */
 export const TONES = {
@@ -109,7 +109,7 @@ export function split(line) {
   return list.map((t) => t.trim()).filter((t) => /[가-힣a-z0-9]/i.test(t)).map((text) => ({ text, gap: /(…|\.\.\.)["'”’]?$/.test(text) ? 0.42 : /,$/.test(text) ? 0.12 : 0.26 }));
 }
 /** 한 번 만든 문장은 브라우저에 남겨 두고 다시 만들지 않는다. 배우나 말투의 값을 고치면 TAKE를 올린다 */
-const TAKE = 3;
+const TAKE = 4;
 function block(who, text, tone, loudness, first, seed, { signal, soon }) {
   const key = [who, tone, loudness, first && (TONES[tone]?.lead || '') ? 1 : 0, seed, text].join('|'); let e = made.get(key);
   if (!e) { e = { need: 0 }; made.set(key, e); e.done = (async () => { const at = `take${TAKE}/${key}`, had = await kept('readonly', (s) => s.get(at)); if (had) return had; await prepare(); if (e.dead) throw stop(); const out = await make(who, text, tone, loudness, first, seed, e); kept('readwrite', (s) => s.put(out, at)); return out; })(); e.done.catch(() => { if (made.get(key) === e) made.delete(key); }); }
