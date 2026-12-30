@@ -106,13 +106,13 @@ for (const e of ['click', 'change', 'pointerup', 'keyup']) document.addEventList
 async function play(from = null) {
   if (from === null) { from = film.t; if (film.t >= film.length - 0.1) { if (S.n && S.n === S.scenes.length - 1) await open(0); from = 0; } }
   if (S.busy || !S.plan) return; const fresh = settle(S.plan); if (fresh || from !== film.t || from === 0) film.seek(Math.min(from, film.length - 0.2)); if (fresh) lane(); crew.kick(); S.playing = true; last = performance.now(); $('play').textContent = '멈춤';
-  if (S.sound || rec) { sound ||= new Sound(); sound.start(film.def.sound, { weather: S.plan.weather, inside: !!film.def.in, alarm: !!film.stage.things.alarm, hall: !!film.def.pools || (film.def.h || 0) > 3.2, ground: film.def.in ? film.def.floor || 'wood' : film.def.ground, tones: S.plan.beats.map((b) => b.tone), length: film.length - from + 40 }); const i = film.times.findIndex((x) => film.t > x.at && film.t < x.end), v = S.plan.beats[i]?.voice; if (v) sound.speak(v.sound, film.t - film.times[i].at); }
+  if (S.sound || rec) { sound ||= new Sound(); sound.start(film.def.sound, { weather: S.plan.weather, inside: !!film.def.in, alarm: !!film.stage.things.alarm, hall: !!film.def.pools || (film.def.h || 0) > 3.2, ground: film.def.in ? film.def.floor || 'wood' : film.def.ground, tones: S.plan.beats.map((b) => b.tone), length: film.length - from + 40 }); const i = film.times.findIndex((x) => film.t > x.at && film.t < x.end), v = S.plan.beats[i]?.voice; if (v) sound.speak(v.sound, film.t - film.times[i].at, film.push(i)); }
 }
 /** 다음 장면으로 이어 간다. 영상을 만드는 중이면 세트를 짓는 동안 녹화를 멈춘다 */
 async function next() { sound?.stop(); rec?.pause(true); if (!(await open(S.n + 1, true))) return pause(); draw(); rec?.pause(false); play(0); }
 function pause() { S.playing = false; $('hold').hidden = true; $('play').textContent = '재생'; sound?.stop(); if (rec) rec.cancel(); }
 film.onSound = (kind, n) => { if (S.playing && (S.sound || rec)) sound?.effect(kind, n); };
-film.onLine = (i) => { const v = S.plan.beats[i].voice; if (v && S.playing && (S.sound || rec)) sound?.speak(v.sound); };
+film.onLine = (i) => { const v = S.plan.beats[i].voice; if (v && S.playing && (S.sound || rec)) sound?.speak(v.sound, 0, film.push(i)); };
 let big = [0, 0]; const fit = () => { const r = $('screen').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(Math.min(1920, r.width * k) / 2) * 2; big = [w, Math.round(w / 1.85 / 2) * 2]; slow = 1; draw(true); };
 let slow = 1, spent = 0, count = 0;
 const titleShown = () => (S.titled && S.name && !S.n && (S.playing || rec) ? Math.max(0, Math.min(1, (film.t - 0.5) / 0.5, (2.5 - film.t) / 0.5)) : 0);
