@@ -25,6 +25,10 @@ export function splitScenes(text) {
   const all = out.map((l) => l.join('\n').trim()).filter(Boolean); return all.length ? all : [''];
 }
 
+/** 대사로 읽지 못한 줄. 쌍점이 빠졌거나 할 말이 없는 줄이다 */
+export function lostLines(text) {
+  const { people } = readScript(text); return text.split('\n').map((s) => s.trim()).filter((s) => s && !/^[(（#]/.test(s) && !LINE.test(s) && (/^[^\s:：()]{1,10}\s*(\([^)]*\))?\s*[:：]\s*$/.test(s) || people.some((n) => s.startsWith(`${n} `) && !/다[.)]?$/.test(s))));
+}
 export function readScript(text) {
   const beats = [], people = []; let before = '', head = '', title = '';
   for (const raw of text.split(/\n+/)) {
@@ -67,9 +71,9 @@ export function makePlan(text, ai = {}, before = null) {
   const score = (t, weight) => table.map(([id, words]) => [id, words.reduce((n, r) => n + (r.test(t) ? weight * r.source.length : 0), 0)]), sums = {}; // 장소 줄은 '회사 옥상'처럼 뒤에 나온 말이 진짜 장소다
   // 장소 줄의 첫 문장이 장소이고, 그 뒤 문장은 거기 놓인 물건이다
   const spot = s.head.split(/[.。]\s*/).find((t) => table.some(([, words]) => words.some((r) => r.test(t)))) || '';
-  const tail = table.map(([id, words]) => [id, Math.max(0, ...words.map((r) => { const at = [...spot.matchAll(new RegExp(r.source, 'g'))].at(-1); return at ? 40 + (at.index + at[0].length) * 6 : 0; }))]);
+  const tail = table.map(([id, words]) => [id, Math.max(0, ...words.map((r) => { const at = [...spot.matchAll(new RegExp(r.source, 'g'))].at(-1); return at ? 40 + (at.index + at[0].length) * 30 : 0; }))]);
   for (const [id, n] of [...tail, ...score(spot, 6), ...score(opening, 5), ...score(all, 1)]) sums[id] = (sums[id] || 0) + n; const top = Object.entries(sums).sort((a, b) => b[1] - a[1])[0];
-  const place = ai.custom ? null : valid(ai.place, Object.keys(PLACES)) || (top[1] ? top[0] : before?.place || 'cafe'), weather = valid(ai.weather, ['clear', 'rain', 'snow', 'fog', 'cloudy']) || first(WEATHER, all, 'clear'), time = valid(ai.time, ['dawn', 'day', 'evening', 'night']) || first(TIMES, s.head, null) || first(TIMES, opening, null) || (place && PLACES[place].night ? 'night' : first(TIMES, all, 'day'));
+  if (/늦은 오후|오후 늦/.test(s.head)) ai = { ...ai, time: 'day' }; const place = ai.custom ? null : valid(ai.place, Object.keys(PLACES)) || (top[1] ? top[0] : before?.place || 'cafe'), weather = valid(ai.weather, ['clear', 'rain', 'snow', 'fog', 'cloudy']) || first(WEATHER, all, 'clear'), time = valid(ai.time, ['dawn', 'day', 'evening', 'night']) || first(TIMES, s.head, null) || first(TIMES, opening, null) || (place && PLACES[place].night ? 'night' : first(TIMES, all, 'day'));
   // 말로만 나온 물건은 상 위에 있을 법한 곳에서만 놓는다. '치킨 회사'라고 했다고 책상에 치킨이 오르지는 않는다
   const shown = findProps([s.head, ...s.beats.flatMap((b) => [b.before, b.note]), s.after].join(' ')), eat = ['dining', 'living', 'cafe', 'tent', 'bar', 'restaurant', 'park', 'store', 'camping'].includes(place) || !place, spoken = [...new Set([...shown, ...findProps(s.beats.map((b) => b.line).join(' ')).filter((id) => eat || !FOOD.has(id))])];
   const props = [...new Set([...(Array.isArray(ai.props) ? ai.props : []), ...spoken])].filter((id) => PROPS[id]).slice(0, 8), names = s.people.slice(0, 4);
@@ -79,5 +83,5 @@ export function makePlan(text, ai = {}, before = null) {
   // 침대가 있는 곳에서는 누워 있는 사람, 환자, 나이 든 사람 차례로 침대에 눕는다
   const beds = Object.keys(PLACES[place]?.marks || {}).filter((k) => PLACES[place].marks[k][3] === 'bed'), lying = beds.length && (names.find((n) => new RegExp(`${n}[^.。\\n]{0,18}(누워|누운|침대에|환자복|잠들)`).test(all)) || names.find((n) => /환자/.test(n)) || names.find((n) => /할머니|할아버지/.test(n))), spots = lying ? names.filter((n) => n !== lying) : null; if (lying) spots.splice('ABCD'.indexOf(beds[0]), 0, lying);
   const end = readActs(s.after, names, beats.at(-1)?.who);
-  return { text, head: s.head, sure: !!spot && !ai.custom && !!place, guessed: spoken, title: s.title || ai.title || '', place, custom: ai.custom || null, set: ai.set || {}, season: ai.season || guessSeason(all) || 'auto', time, weather, spots, up: names.filter((n) => new RegExp(`${n}[^.。\n]{0,18}(서 ?있|서서|일어선 채|일어나 있)`).test(opening)), lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late: lateOnes(beats), mood: ai.mood || {} };
+  return { text, head: s.head, sure: !!spot && !ai.custom && !!place, guessed: spoken, title: s.title || ai.title || '', place, custom: ai.custom || null, set: ai.set || (place !== 'cockpit' && PLACES[place]?.in && /우주/.test(spot) ? { view: 'space' } : {}), season: ai.season || guessSeason(all) || 'auto', time, golden: time === 'day' && /늦은 오후|오후 늦|해가? ?(질|기우)|햇살이 (길|기울)/.test(`${s.head} ${opening}`), weather, spots, up: names.filter((n) => new RegExp(`${n}[^.。\n]{0,18}(서 ?있|서서|일어선 채|일어나 있)`).test(opening)), lamps: ai.lamps ?? !/불 꺼진|불을 끈|어둠 속|캄캄/.test(all), props, people: names, sexes: ai.sexes || {}, ages: ai.ages || {}, beats, end, after: s.after, late: lateOnes(beats), mood: ai.mood || {} };
 }

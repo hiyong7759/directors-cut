@@ -38,6 +38,8 @@ export class Body {
   put(x, z, ry) { this.group.position.set(x, 0, z); this.group.rotation.y = ry; this.path = null; this.walking = false; }
   /** 걸어간다. 끝나면 then을 부른다 */
   go(x, z, ry, then, haste = 1) { const p = this.group.position, far = Math.hypot(x - p.x, z - p.z), walk = far > 0.45; this.speed = this.actor.pace * haste; this.path = { from: p.clone(), to: V(x, 0, z), secs: Math.max(0.5, far / this.speed), t: 0, ry, start: this.group.rotation.y, dir: walk ? Math.atan2(x - p.x, z - p.z) : null, then }; if (walk) { this.walking = true; this.take(this.pose); } return this.path.secs; }
+  /** 여러 점을 이어서 걷는다 */
+  walk(path, ry, then, haste = 1) { const [p, ...rest] = path; if (!rest.length) return this.go(p[0], p[1], ry, then, haste); this.go(p[0], p[1], null, () => this.walk(rest, ry, then, haste), haste); }
   spin(ry, secs = 0.8) { this.path = { from: this.group.position.clone(), to: this.group.position.clone(), secs, t: 0, ry, start: this.group.rotation.y, dir: null }; }
   /** 손에 물건을 쥐여 준다. 없애려면 null */
   carry(id, opt = {}) {
@@ -60,7 +62,7 @@ export class Body {
   apply() { const c = this.last || {}, b = { ...(c.body || {}) }; if (this.look) { const h = this.headAt(), a = Math.atan2(this.look.x - h.x, this.look.z - h.z) - this.group.rotation.y, yaw = T.MathUtils.radToDeg(Math.atan2(Math.sin(a), Math.cos(a))), far = Math.hypot(this.look.x - h.x, this.look.z - h.z), pitch = T.MathUtils.radToDeg(Math.atan2(h.y - this.look.y, far)); b.yaw = T.MathUtils.clamp((b.yaw || 0) + yaw * 0.72, -62, 62); b.lookX = T.MathUtils.clamp((b.lookX || 0) + yaw * 0.2, -26, 26); b.pitch = T.MathUtils.clamp((b.pitch || 0) + pitch * 0.5, -22, 26); b.lookY = T.MathUtils.clamp((b.lookY || 0) + pitch * 0.3, -18, 18); } this.actor.cue({ ...c, body: b }); this.actor.goal.yaw = b.yaw || 0; }
   step(dt) {
     const p = this.path;
-    if (p) { p.t += dt; const k = Math.min(1, p.t / p.secs), turnTo = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * ease(Math.min(1, Math.max(0, q))); this.group.position.lerpVectors(p.from, p.to, p.dir === null ? ease(k) : k); if (p.dir === null) this.group.rotation.y = turnTo(p.start, p.ry, k); else { const left = p.secs - p.t; this.group.rotation.y = left < 0.45 ? turnTo(p.dir, p.ry, 1 - left / 0.45) : turnTo(p.start, p.dir, p.t / 0.4); if (left < 0.25 && this.walking) { this.walking = false; this.take(this.pose); } } if (k >= 1) { this.path = null; if (this.walking) { this.walking = false; this.take(this.pose); } if (this.look) this.apply(); p.then?.(); } }
+    if (p) { p.t += dt; const k = Math.min(1, p.t / p.secs), turnTo = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * ease(Math.min(1, Math.max(0, q))); this.group.position.lerpVectors(p.from, p.to, p.dir === null ? ease(k) : k); if (p.dir === null) this.group.rotation.y = p.ry === null ? p.start : turnTo(p.start, p.ry, k); else { const left = p.ry === null ? 9 : p.secs - p.t; this.group.rotation.y = left < 0.45 ? turnTo(p.dir, p.ry, 1 - left / 0.45) : turnTo(p.start, p.dir, p.t / 0.4); if (left < 0.25 && this.walking) { this.walking = false; this.take(this.pose); } } if (k >= 1) { this.path = null; if (this.walking && p.ry !== null) { this.walking = false; this.take(this.pose); } if (this.look) this.apply(); p.then?.(); } }
     else if (this.stroll) { this.group.position.x += Math.sin(this.group.rotation.y) * dt * this.actor.pace; if (Math.abs(this.group.position.x) > 8) this.group.position.x = -Math.sign(this.group.position.x) * 7.8; }
     this.actor.step(dt); this.hold();
   }

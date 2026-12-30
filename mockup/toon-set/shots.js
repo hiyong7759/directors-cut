@@ -30,7 +30,7 @@ export function solve(shot, film) {
   const near = (r, turn, up, drop, f, lead = 0.07) => { const d = beside(turn); pos = H.clone().addScaledVector(d, r).add(V(0, up, 0)); at = H.clone().add(V(0, drop, 0)).addScaledVector(to, lead); fov = f; };
   switch (shot.type) {
     case 'close': near(1.16, 0.62, 0.02, -0.035, 21); break; case 'eyes': near(1.05, 0.5, 0, -0.008, 13.5, 0.012); break; case 'medium': near(1.85, 0.75, -0.02, -0.2, 28, 0.14); blur = 0.75; break; case 'side': pos = H.clone().add(V(0, 0, 1.25)).addScaledVector(to, 0.62); at = H.clone().add(V(0, -0.05, 0)).addScaledVector(to, 0.09); fov = 23; break;
-    case 'low': near(1.15, 0.6, -0.42, 0.0, 27); break; case 'high': near(1.35, 0.6, 0.85, -0.12, 27); break;
+    case 'low': { near(1.15, 0.6, -0.42, 0.0, 27); const T0 = stage.def.top || 0; if (T0 > 0.6) pos.y = Math.max(pos.y, T0 + 0.2); break; } case 'high': near(1.35, 0.6, 0.85, -0.12, 27); break;
     case 'over': if (other && Math.abs(to.x) > 0.5 && Math.abs(P.x - H.x) > 0.75) { pos = P.clone().addScaledVector(to, 0.62).add(V(0, 0.1, 0.44)); at = H.clone().lerp(P, 0.055).add(V(0, -0.1, 0)); fov = 22; blur = 0.8; skip = [me, other]; } else near(1.45, 0.7, 0.02, -0.12, 27); break;
     case 'two': { const c = other ? H.clone().lerp(P, 0.5) : H.clone(), w = other ? Math.hypot(P.x - H.x, P.z - H.z) : 0.6; pos = c.clone().add(V(0.32, 0.04, 1.35 + w * 0.8)); at = c.add(V(0, -0.2, 0)); fov = 34; blur = 0.45; skip = cast; break; }
     case 'act': { const c = H.clone().add(V(0, me.seated ? 0.02 : -0.16, 0)); pos = c.clone().addScaledVector(beside(0.95), 2.15).add(V(0, 0.02, 0)); at = c.addScaledVector(to, 0.18); fov = 36; blur = 0.4; skip = cast; break; }
