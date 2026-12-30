@@ -4,7 +4,7 @@ import { makePlan, readScript, splitScenes } from './script.js';
 const same = (a, b) => a.who === b.who && a.line === b.line && a.note === b.note && a.before === b.before;
 /** 순서를 지키며 가장 많이 겹치는 짝 */
 function pairs(a, b, eq) { const n = a.length, m = b.length, L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1)); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = eq(a[i], b[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); const out = []; let i = 0, j = 0; while (i < n && j < m) if (eq(a[i], b[j])) out.push([i++, j++]); else L[i + 1][j] >= L[i][j + 1] ? i++ : j++; return out; }
-const KEEP = ['id', 'tone', 'plain', 'choice', 'kept', 'think', 'acted', 'voice', 'shot', 'move', 'to', 'acts', 'directed'];
+const KEEP = ['id', 'tone', 'plain', 'choice', 'kept', 'think', 'acted', 'voice', 'shot', 'move', 'rest', 'to', 'acts', 'directed'];
 
 /** 장면 하나를 고친 대본에 맞춘다. 같은 대사는 연기, 목소리, 화면을 그대로 두고 바뀐 대사만 비운다 */
 function mend(old, fresh) {

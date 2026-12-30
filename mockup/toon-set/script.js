@@ -9,7 +9,7 @@ const TIMES = [['dawn', [/새벽|동틀|해 뜰|해돋이/]], ['day', [/이른 �
 const WEATHER = [['rain', [/비가 (?!싸)|비 오|빗|소나기|장마(?!차)|우산|비를 맞/]], ['snow', [/눈이 (내|오|쌓)|눈 오|함박눈|첫눈|눈길을 걷/]], ['fog', [/안개/]], ['cloudy', [/흐린|먹구름/]]];
 
 /** 말투. 감정 이름이 아니라 얼굴이 어떻게 움직이는지는 acting.js에 있다 */
-const TONES = [['hold', /(울음|눈물)을? (꾹 )?(참|삼키)/], ['cry', /흐느|울며|울먹|눈물|엉엉|운다/], ['swallow', /이를 악|화를 누|참으며|삼키|차갑게|싸늘/], ['angry', /화를 내|소리친|소리치|버럭|고함|노려|쏘아|미쳤|꺼져|그만해|닥쳐|장난해|어떻게 그럴/], ['alive', /놀라|깜짝|굳는다|얼어|뭐\?!|뭐라고|정말\?!|진짜\?!/], ['lie', /얼버무|둘러대|더듬|아무것도 아니|별일 아니|회사야/], ['doubt', /의심|떠보|빤히|수상|누구야\?|어디 (갔|있었)/], ['flutter', /설레|수줍|얼굴이 빨|좋아해|좋아한|사귀|고백|결혼해/], ['mask', /억지로|애써|쓴웃음|괜찮아|괜찮은 척|씁쓸/], ['hold', /미안|고마웠|보고 싶|잘 지내|안녕히|마지막|떠나|헤어|죽|이별/], ['happy', /웃으며|웃는다|활짝|신나|하하|ㅋㅋ|축하|최고|좋아!|우와|와!|다행/], ['truly', /다정|따뜻|미소|부드럽|고마워|토닥/]];
+const TONES = [['hold', /(울음|눈물)을? (꾹 )?(참|삼키)/], ['cry', /흐느|울며|울면서|울먹|울컥|눈물|엉엉|운다/], ['swallow', /이를 악|화를 누|참으며|삼키|차갑게|싸늘/], ['angry', /화를 내|소리친|소리치|버럭|고함|노려|쏘아|미쳤|꺼져|그만해|닥쳐|장난해|어떻게 그럴/], ['alive', /놀라|깜짝|굳는다|얼어|뭐\?!|뭐라고|정말\?!|진짜\?!/], ['lie', /얼버무|둘러대|더듬|아무것도 아니|별일 아니|회사야/], ['doubt', /의심|떠보|빤히|수상|누구야\?|어디 (갔|있었)/], ['flutter', /설레|수줍|얼굴이 빨|좋아해|좋아한|사귀|고백|결혼해/], ['mask', /비웃|빈정|억지로|애써|쓴웃음|괜찮아|괜찮은 척|씁쓸/], ['hold', /미안|고마웠|보고 싶|잘 지내|안녕히|마지막|떠나|헤어|죽|이별/], ['happy', /(?<!비)웃으며|웃는다|활짝|신나|하하|ㅋㅋ|축하|최고|좋아!|우와|와!|다행/], ['truly', /다정|따뜻|미소|부드럽|고마워|토닥/]];
 export const toneOf = (line, before = '') => { const own = TONES.find(([, r]) => r.test(before)); if (own) return own[0]; return TONES.find(([, r]) => r.test(line))?.[0] || (/…|\.\.\./.test(line) ? 'low' : /!$/.test(line) ? 'bright' : 'plain'); };
 
 const ACTS = [['enter', /들어온|들어오|들어선|다가온|다가와|다가간|걸어온|뛰어온|달려온|나타난|도착/], ['exit', /나간|나가 버|떠난다|걸어 ?간|멀어진|뛰쳐|자리를 뜬|사라진/], ['sitdown', /앉는다|주저앉/], ['standup', /일어선|일어난|일어서|벌떡/], ['turn', /돌아선|돌아서|등을 돌|외면|뒤돌/], ['ring', /전화가 울|전화벨|진동|휴대폰이 울|벨이 울|울리/], ['phone', /전화를 받|전화를 건|통화|수화기/], ['give', /건넨|건네|내민|내밀|준다|꺼낸|꺼내|보여 ?준|펼친/], ['hold', /집어|들고|든다|들어 올|쥔|안고|마신|마시/], ['drop', /내려놓|던진|떨어뜨|찢/], ['down', /고개를 숙|고개 숙|시선을 떨|내려다/], ['pause', /침묵|정적|말이 없|말없이|한참|잠시|사이/]];
@@ -36,12 +36,27 @@ export function readScript(text) {
   return { title, head: head.trim(), people, beats, after: before.trim() };
 }
 
-const FOOD = new Set(['meal', 'snack', 'soju', 'cake', 'coffee', 'ramen', 'chicken', 'beer', 'wine', 'fruit', 'bread', 'pot', 'icecream']);
+export const FOOD = new Set(['riceball', 'meal', 'snack', 'soju', 'cake', 'coffee', 'ramen', 'chicken', 'beer', 'wine', 'fruit', 'bread', 'pot', 'icecream']);
 let serial = 0;
 /** 대사 하나의 말투, 화면, 동작. 조감독(AI)의 답 a가 있으면 그것을, 없거나 잘못된 것은 낱말로 짐작한다 */
 export function direct(b, a, names) {
-  a ||= {}; const acts = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : [...readActs(b.before, names, b.who), ...readActs(b.note, names, b.who)];
-  return { acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null };
+  a ||= {}; const own = [...readActs(b.before, names, b.who), ...readActs(b.note, names, b.who)], given = Array.isArray(a.acts) ? a.acts.filter((x) => ACTS.some(([k]) => k === x?.kind)).map((x) => ({ kind: x.kind, who: names.includes(x.who) ? x.who : b.who, prop: PROPS[x.prop]?.hand ? x.prop : null })) : null, like = (x) => (y) => x.kind === y.kind && (!x.who || !y.who || x.who === y.who);
+  // 조감독이 빠뜨린 지문의 동작과 물건은 낱말로 채운다. 대사에서 짐작한 동작(implied)도 넣는다
+  let acts = given ? [...given.map((x) => ({ ...x, prop: x.prop || own.find(like(x))?.prop || null })), ...own.filter((x) => !given.some(like(x)))] : own; for (const x of b.implied || []) if (!acts.some(like(x))) acts = x.during ? [...acts, x] : [x, ...acts];
+  return { acts, tone: a.tone || toneOf(b.line, `${b.note} ${b.before.includes(b.who) ? b.before : ''}`), shot: a.shot || null, move: a.move || null, rest: a.rest || null, to: names.includes(a.to) && a.to !== b.who ? a.to : null };
+}
+const GIVING = /(이거|이건|하나는?|자,|이걸)[^.?!]{0,9}(먹|마셔|드세|받|가져|써|입어)/, VISIBLE = ['bouquet', 'cake', 'gift', 'bag', 'umbrella', 'guitar', 'suitcase', 'coffee', 'chicken', 'icecream'];
+/** 지문에 없어도 대사로 알 수 있는 동작을 채운다. "늦었네" 하면 상대가 막 온 것이고, "이 삼각김밥은" 하면 들고 있는 것이다 */
+function imply(beats, names, eat) {
+  const other = (b) => names.find((n) => n !== b.who), acted = (k) => beats.some((b) => [...readActs(b.before, names, b.who), ...readActs(b.note, names, b.who)].some((a) => a.kind === k)), [x, y] = beats, put = (b, a) => (b.implied ||= []).push(a);
+  if (names.length === 2 && !acted('enter')) { const who = /^(왜 이제 와|이제 (와|오)|늦었(네|다|잖아)|왔(어|네|구나|니)[?.!]?|어서 와)/.test(x.line) ? other(x) : /(늦어서 (미안|죄송)|뛰어왔|기다렸(지|어)|다녀왔|나 왔어)/.test(x.line) ? x.who : y && y.who !== x.who && /(뛰어왔|늦어서|차가 막|다녀왔)/.test(y.line) ? y.who : null; if (who) put(x, { kind: 'enter', who, prop: null }); }
+  const named = (b) => findProps(b.line).filter((id) => PROPS[id].hand && (eat || !FOOD.has(id))), all = [...new Set(beats.flatMap(named))]; let kept = null;
+  if (!acted('hold') && !acted('give')) for (const b of beats) { const id = named(b).find((p) => p !== 'phone' && PROPS[p].words.some((w) => new RegExp(`(이|이거|이건|요|여기|여기 이) ${w}`).test(b.line))); if (id && !kept) { kept = id; put(b, { kind: 'hold', who: b.who, prop: id }); } }
+  if (!acted('give') && names.length > 1) for (const b of beats) if (GIVING.test(b.line)) { const id = named(b)[0] || kept || all.find((p) => FOOD.has(p)); if (id && id !== 'phone') { put(b, { kind: 'give', who: b.who, prop: id, during: true }); break; } }
+}
+/** 처음부터 손에 들고 있는 물건. 누가 "손에 그건 뭐야?" 하거나 숨길 수 없게 큰 것은 건네기 전부터 들고 있다 */
+export function atHand(beats) {
+  const out = {}, seen = new Set(); beats.forEach((b, i) => { for (const a of b.acts) if (['give', 'hold', 'drop'].includes(a.kind) && a.prop && a.who && !seen.has(a.prop)) { seen.add(a.prop); if (a.during && a.kind === 'hold') continue; const said = beats.slice(0, i).some((x) => /손에|들고 (온|있|왔)|(그|이)(건|거|게) (뭐|뭔)|뒤에 (뭐|숨)/.test(x.line) || (x !== b && PROPS[a.prop].words.some((w) => x.line.includes(w)) && !FOOD.has(a.prop))); if ((said || (a.kind === 'give' && VISIBLE.includes(a.prop))) && !out[a.who]) out[a.who] = a.prop; } }); return out;
 }
 /** 처음 들어오는 사람은 그때까지 화면에 없다 */
 export const lateOnes = (beats) => Object.fromEntries(beats.flatMap((b, i) => b.acts.filter((a) => a.kind === 'enter' && a.who).map((a) => [a.who, i])).reverse().filter(([w, i]) => !beats.slice(0, i).some((b) => b.who === w)));
@@ -58,7 +73,7 @@ export function makePlan(text, ai = {}, before = null) {
   // 말로만 나온 물건은 상 위에 있을 법한 곳에서만 놓는다. '치킨 회사'라고 했다고 책상에 치킨이 오르지는 않는다
   const shown = findProps([s.head, ...s.beats.flatMap((b) => [b.before, b.note]), s.after].join(' ')), eat = ['dining', 'living', 'cafe', 'tent', 'bar', 'restaurant', 'park', 'store', 'camping'].includes(place) || !place, spoken = [...new Set([...shown, ...findProps(s.beats.map((b) => b.line).join(' ')).filter((id) => eat || !FOOD.has(id))])];
   const props = [...new Set([...(Array.isArray(ai.props) ? ai.props : []), ...spoken])].filter((id) => PROPS[id]).slice(0, 8), names = s.people.slice(0, 4);
-  const beats = s.beats.filter((b) => names.includes(b.who)).map((b, i) => ({ ...b, id: ++serial, ...direct(b, ai.beats?.[i], names) }));
+  const lines = s.beats.filter((b) => names.includes(b.who)); if (lines.length) imply(lines, names, eat); const beats = lines.map((b, i) => ({ ...b, id: ++serial, ...direct(b, ai.beats?.[i], names) }));
   // 혼자서 전화기를 들고 말하면 통화하는 것이다
   if (names.length === 1 && beats.some((b) => /나야|여보세요|엄마|아빠|야,/.test(b.line))) for (const b of beats) for (const a of b.acts) if (a.kind === 'hold' && a.prop === 'phone') a.kind = 'phone';
   // 침대가 있는 곳에서는 누워 있는 사람, 환자, 나이 든 사람 차례로 침대에 눕는다

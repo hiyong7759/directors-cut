@@ -71,7 +71,7 @@ export async function shotsFor(plan, list, signal) {
   const hand = Object.entries(PROPS).filter(([, p]) => p.hand).map(([k, p]) => `${k}(${p.name})`).join(', '), r = readJson(await ask('장면 준비', `너는 영화 조감독이다. 대본에서 아래 번호의 대사만 어떻게 찍을지 정한다.
 
 - 말투 tone: ${keys(TONE, (t) => t.name)}
-- 화면 shot: ${keys(SHOTS, (s) => `${s.name}, ${s.why}`)}
+- 화면 shot: ${keys(Object.fromEntries(Object.entries(SHOTS).filter(([k]) => k !== 'act' && k !== 'hands')), (s) => `${s.name}, ${s.why}`)}
 - 카메라 움직임 move: ${keys(MOVES, (m) => m)}
 - 동작 acts.kind: enter 들어온다, exit 나간다, sitdown 앉는다, standup 일어선다, turn 돌아선다, ring 전화가 울린다, phone 전화를 한다, give 건넨다, hold 물건을 든다, drop 내려놓는다, down 고개를 숙인다, pause 잠시 말이 없다
 - 손에 드는 물건 prop: ${hand}
@@ -80,15 +80,17 @@ export async function shotsFor(plan, list, signal) {
 - acts는 그 대사 바로 앞이나 하면서 일어나는 동작이고, 대본 지문에 있는 것만 적는다. 없으면 []. prop은 손에 드는 물건일 때만 적는다
 - shot은 이야기의 흐름을 따른다. 처음에는 둘의 자리가 보이게, 속마음이 드러날수록 가까이. 같은 화면이 세 번 이어지지 않게 한다. 아무 일 없는 대사에서는 카메라를 가만히 둔다
 
+- rest는 앞 대사가 끝나고 이 대사가 나오기까지의 틈이다: cut(말을 자르고 들어온다), quick(바로 받는다), normal, think(생각하고 말한다), long(충격이나 농담 뒤에 말을 잃었다가). 여러 대사에 같은 틈을 주지 않는다
+
 답은 다른 말 없이 JSON 하나만. 번호를 열쇠로 쓴다
-{"${list[0] + 1}": {"tone": "", "shot": "", "move": "", "acts": [{"kind": "", "who": "이름", "prop": null}]}}
+{"${list[0] + 1}": {"tone": "", "shot": "", "move": "", "rest": "", "acts": [{"kind": "", "who": "이름", "prop": null}]}}
 
 ## 대본 (대사에 번호를 붙였다)
 ${plan.beats.map((b, i) => `${b.before ? `(${b.before})\n` : ''}${i + 1}. ${b.who}: ${b.note ? `(${b.note}) ` : ''}${b.line}`).join('\n')}
 
 ## 정할 대사 번호
 ${list.map((i) => i + 1).join(', ')}`, signal));
-  return list.map((i) => { const a = r[i + 1] || r[String(i + 1)]; return a && typeof a === 'object' ? { ...a, tone: TONE[a.tone] ? a.tone : null, shot: SHOTS[a.shot] ? a.shot : null, move: MOVES[a.move] ? a.move : null } : null; });
+  return list.map((i) => { const a = r[i + 1] || r[String(i + 1)]; return a && typeof a === 'object' ? { ...a, tone: TONE[a.tone] ? a.tone : null, shot: SHOTS[a.shot] ? a.shot : null, move: MOVES[a.move] ? a.move : null, rest: ['cut', 'quick', 'normal', 'think', 'long'].includes(a.rest) ? a.rest : null } : null; });
 }
 /** 대사 한 줄만 고쳐 쓴다 */
 export async function rewrite(plan, i, wish, signal) {

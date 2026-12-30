@@ -9,7 +9,7 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quate
 // 배우가 가진 자세에 없는 손 자리. 오른손 기준이고 왼손은 저절로 뒤집힌다
 const HAND = {
   umbrella: ['chest', [-0.2, 0.0, 0.17], [0.5, 0.35, 0.8], [1, 0.1, -0.3], [-0.6, -1, -0.3]], give: ['chest', [-0.06, 0.0, 0.42], [0.25, 0.1, 1], [0.6, 0.7, 0], [-0.7, -1, -0.2]], open: ['chest', [-0.09, -0.02, 0.27], [0.45, 0.5, 0.75], [0.8, 0.35, -0.45], [-0.6, -1, -0.2]],
-  talk: ['chest', [-0.2, -0.1, 0.3], [-0.1, 0.25, 1], [0.55, 0.8, 0.1], [-0.8, -1, -0.2], true], clerk: ['hips', [-0.13, 0.13, 0.26], [0.6, -0.05, 0.8], [0.1, -1, 0], [-1, -0.5, -0.4], true], lap: ['hips', [-0.07, 0.13, 0.24], [0.6, -0.1, 0.8], [0.1, -1, 0], [-1, -0.6, -0.5], true],
+  keep: ['hips', [-0.09, 0.21, 0.24], [0.45, 0.3, 0.85], [1, 0.1, -0.45], [-0.8, -1, -0.3]], talk: ['chest', [-0.2, -0.1, 0.3], [-0.1, 0.25, 1], [0.55, 0.8, 0.1], [-0.8, -1, -0.2], true], clerk: ['hips', [-0.13, 0.13, 0.26], [0.6, -0.05, 0.8], [0.1, -1, 0], [-1, -0.5, -0.4], true], lap: ['hips', [-0.07, 0.13, 0.24], [0.6, -0.1, 0.8], [0.1, -1, 0], [-1, -0.6, -0.5], true],
 };
 export const ROSTER = CAST.map((c) => ({ ...c, sex: c.sex === 'f' ? '여' : '남' }));
 /** 장소마다 뒤에 서 있을 법한 사람 */
@@ -25,10 +25,12 @@ export class Body {
   }
   /** 침대에서는 다리를 앞으로 뻗는다 */
   stretch() { for (const side of ['left', 'right']) { const d = side === 'left' ? 1 : -1, q = Q().setFromUnitVectors(V(0, -1, 0), V(0.09 * d * this.sign, 0.02, this.sign).normalize()); this.actor.bone(`${side}UpperLeg`).quaternion.copy(q); this.actor.bone(`${side}LowerLeg`).quaternion.identity(); this.actor.bone(`${side}Foot`).quaternion.identity(); } }
-  spot(name) { const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
+  /** 두 사람 사이의 한 점으로 손을 뻗는다 */
+  toMeet() { const c = this.actor.bone('chest'), r = this.actor.root, n = this.actor.vrm.humanoid.normalizedHumanBonesRoot; n.updateWorldMatrix(true, true); const own = r.quaternion.clone().multiply(n.quaternion), way = c.getWorldQuaternion(Q()).multiply(own.invert()), at = this.meet.clone().sub(c.getWorldPosition(V())).applyQuaternion(way.invert()).divideScalar(r.getWorldScale(V()).x); at.x -= 0.05; if (this.left) at.x *= -1; return { from: c, at, finger: V(0.25, 0.05, 1), palm: V(0.6, 0.7, 0), pole: V(-0.7, -1, -0.2) }; }
+  spot(name) { if (name === 'pass') return this.toMeet(); const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
   /** 자세를 바꾼다. 바로 바꾸려면 secs를 0으로 준다 */
   take(pose, secs = 0.7) {
-    this.pose = pose; const a = this.actor, b = a.body, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, give: 1, open: 1, talk: 1, clerk: 1, bed: 1 }[pose];
+    this.pose = pose; const a = this.actor, b = a.body, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, give: 1, open: 1, talk: 1, clerk: 1, bed: 1 }[pose];
     if (this.walking) a.pose('walk', { pace: this.speed }); else if (!own) a.pose(pose, { ...base, sit: sit || pose === 'sit' || pose === 'table' }); else a.pose(sit ? (this.top && pose !== 'bed' ? 'table' : 'sit') : 'stand', { ...base, sit });
     if (own) { if (pose === 'clerk') b.right_ = b.left_ = this.spot('clerk'); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
     if (!secs) { b.sit = b.toSit; b.walk = b.toWalk; for (const s of ['left', 'right']) { b[s] = b[`${s}_`] ? 1 : 0; if (b[`${s}_`]) b[`${s}Last`] = b[`${s}_`]; } }
@@ -40,11 +42,12 @@ export class Body {
   /** 손에 물건을 쥐여 준다. 없애려면 null */
   carry(id, opt = {}) {
     if (this.hand) { this.hand.removeFromParent(); this.hand.traverse((o) => o.geometry?.dispose()); this.hand = null; } this.item = id; this.left = id === 'umbrella' && this.group.position.x < 0; // 우산대가 얼굴을 가리지 않게 카메라에서 먼 손에 든다
-    if (!id || !PROPS[id]) return; const k = new Kit(), g = new T.Group(); k.layer = this.layer ?? 0; PROPS[id].make(k, opt); k.build(g); g.traverse((o) => { if (o.isMesh) { o.layers.set(this.layer ?? 0); o.castShadow = true; } }); this.hand = g; this.group.add(g); g.userData.id = id;
+    if (!id || !PROPS[id]) return; const k = new Kit(), g = new T.Group(); k.layer = this.layer ?? 0; PROPS[id].make(k, opt); k.build(g); g.traverse((o) => { if (o.isMesh) { o.layers.set(this.layer ?? 0); o.castShadow = true; } }); this.hand = g; this.group.add(g); g.userData.id = id; this.slip = opt.from ? { from: opt.from, t: 0 } : null;
   }
   hold() { // 손바닥 자리를 따라가되 물건은 똑바로 세운다
     if (!this.hand) return; const s = this.left ? 'left' : 'right', b = this.actor.hand(s), t = this.actor.vrm.humanoid.getRawBoneNode(`${s}MiddleProximal`) || b, id = this.hand.userData.id, p = b.getWorldPosition(V()).lerp(t.getWorldPosition(V()), 0.8); this.group.worldToLocal(p); const R = this.hand.rotation; R.set(0, 0, 0);
-    if (id === 'phone') { this.talking ? R.set(1.35, 0.15, -1.45) : R.set(1.0, 0, 0); this.talking ? (p.x += 0.035) : (p.y += 0.03); p.z += 0.02; } else if (id === 'umbrella') { R.set(-0.05, 0, this.left ? -0.1 : 0.1); p.y += 0.06; } else if (id === 'bouquet') { R.set(1.1, 0, 0); p.y += 0.05; p.z -= 0.09; } else if (['letter', 'papers', 'book', 'photo', 'money'].includes(id)) { R.set(id === 'photo' ? 0.2 : 0.85, 0, 0); p.y += 0.02; p.z += 0.05; p.x += 0.05; } else { p.y -= 0.03; p.z += 0.03; p.x += 0.02; }
+    if (id === 'phone') { this.talking ? R.set(1.35, 0.15, -1.45) : R.set(1.0, 0, 0); this.talking ? (p.x += 0.035) : (p.y += 0.03); p.z += 0.02; } else if (id === 'umbrella') { R.set(-0.05, 0, this.left ? -0.1 : 0.1); p.y += 0.06; } else if (id === 'bouquet') { R.set(0.95, 0, 0.2); p.y += 0.015; p.z -= 0.03; } else if (id === 'riceball') { R.set(0, -this.group.rotation.y * 0.85, 0); p.y += 0.012; p.z += 0.035; } else if (['letter', 'papers', 'book', 'photo', 'money'].includes(id)) { R.set(id === 'photo' ? 0.2 : 0.85, 0, 0); p.y += 0.02; p.z += 0.05; p.x += 0.05; } else { p.y -= 0.03; p.z += 0.03; p.x += 0.02; }
+    if (this.slip) { const k = Math.min(1, (this.slip.t += 1 / 40) / 0.35); p.copy(this.group.worldToLocal(this.slip.from.clone()).lerp(p, ease(k))); if (k === 1) this.slip = null; }
     this.hand.position.copy(p);
   }
   headAt(out = V()) { return this.actor.vrm.humanoid.getRawBoneNode('head').getWorldPosition(out).add(V(0, 0.045, 0)); }
