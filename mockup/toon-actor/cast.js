@@ -3,7 +3,7 @@
 // face는 네 가지 얼굴형(f 단정한 여자, m 날렵한 남자, t 동그란 얼굴, b 눈이 큰 얼굴)을 섞는 비율이다. 1을 넘기거나 빼면 특징이 더 도드라진다
 import * as T from 'three';
 import { Actor, LOOKS } from './actor.js';
-import { dress, trinkets } from './wardrobe.js';
+import { dress, open, picture, PICTURES, trinkets } from './wardrobe.js';
 
 const suit = (color, more = {}) => ({ jacket: { color, trim: 'suit', inner: '#f2f0ea', ...more }, lapel: { color }, collar: { color: more.inner || '#f2f0ea' } }), shirt = (color, more = {}) => ({ shirt: { color, trim: ['shirt', 'pocket'], ...more }, collar: { color } });
 export const CAST = [
@@ -67,6 +67,9 @@ function vary(who, look, seed, worn) {
 }
 
 const BASE = { f: 'woman', m: 'man' }, here = (f) => new URL(`actors/${f}.glb`, import.meta.url).href;
+
+/** 쓸 파일을 미리 한꺼번에 받아 둔다. 하나씩 받으면 그만큼 늦게 시작한다 */
+export const fetchAll = () => Promise.all([...Object.values(BASE).map((f) => Actor.fetch(here(f))), open(), ...PICTURES.map(picture)]).catch(() => {}); // 못 받은 것은 부를 때 다시 받는다
 
 /** 배우 한 명을 부른다. light면 멀리 서는 엑스트라용으로 가볍게 만든다 */
 export async function load(id, onBytes, { light = false, outfit = null, role = null } = {}) {

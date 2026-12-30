@@ -38,11 +38,11 @@ export class Crew {
   /** 이 대사로 넘어가도 되는지. 동작은 대사 앞에서 시작하므로 먼저 있어야 하고, 연기와 목소리는 입을 열기 직전까지만 오면 된다 */
   blocked(plan, i, part = 'all') { const b = plan.beats[i]; if (!b || b.skip) return false; const n = this.need(plan, i); return !!((part !== 'speak' && n.direct) || (part !== 'move' && (n.act || n.voice))); }
   /** 얼마나 기다릴지(초). 연기는 말투만으로도 할 수 있어 조금만 기다린다 */
-  patience(plan, i) { const n = this.need(plan, i); return n.voice ? 25 : n.direct ? 8 : 4; }
-  /** 기다려도 오지 않으면 짐작한 연기로 넘어간다 */
-  giveUp(plan, i) { plan.beats[i].skip = true; }
+  patience(plan, i) { const n = this.need(plan, i); return n.voice ? 25 : this.late ? 0.6 : n.direct ? 3 : 1.5; }
+  /** 기다려도 오지 않으면 짐작한 연기로 넘어간다. 한 번 늦었으면 다음 대사부터는 거의 기다리지 않는다. 대사마다 멈추면 볼 수가 없다 */
+  giveUp(plan, i) { if (!this.need(plan, i).voice) this.late = true; plan.beats[i].skip = true; }
   *line(from = this.here()) { for (let s = 0; s < this.scenes.length; s++) { const k = (from[0] + s) % this.scenes.length, p = this.scenes[k], n = p.beats.length, start = s ? 0 : from[1]; for (let i = 0; i < n; i++) yield [p, (start + i) % n]; } }
-  go(scenes = this.scenes) { this.scenes = scenes; this.kick(); }
+  go(scenes = this.scenes) { this.scenes = scenes; this.late = false; this.kick(); }
   stop() { this.scenes = []; for (const j of this.busy) j.abort.abort(); this.busy.clear(); }
   /** 바뀐 대사를 만들던 일은 그만둔다 */
   drop(ids) { for (const j of this.busy) if (j.ids.some((id) => ids.includes(id))) { j.abort.abort(); this.busy.delete(j); } }

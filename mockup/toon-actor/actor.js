@@ -23,10 +23,11 @@ export const LOOKS = { man: { chin: 0.009, eye: 0.95, mouth: [1.24, 1.2], nose: 
 const REST = { turn: 0, shift: 0, yaw: 0, pitch: 0, roll: 0, lean: 0, shoulder: 0, lookX: 0, lookY: 0, blush: 0, tear: 0, shake: 0, wet: 0, fist: 0, hand: 0, breath: 1, blink: 1, dart: 1, burst: 0 }; // burst 소리치는 정도. 턱이 그만큼 더 벌어진다
 
 /** 안쪽 머리만 회색으로 칠해져 있어 다른 사람 머리처럼 보인다. 색이 없는 어두운 부분을 머리 색으로 물들인다 */
+const warms = new WeakMap();
 function warm(map, color) {
-  if (map.userData.warm) return map.userData.warm; const s = map.image, c = document.createElement('canvas'); c.width = s.width; c.height = s.height; const g = c.getContext('2d'); g.drawImage(s, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data, t = new T.Color(color).getRGB({}, T.SRGBColorSpace);
+  const s = map.image, key = String(color), had = warms.get(s)?.[key]; if (had) { const t = had.clone(); for (const k of ['flipY', 'wrapS', 'wrapT', 'colorSpace', 'channel', 'anisotropy']) t[k] = map[k]; t.needsUpdate = true; return t; } const c = document.createElement('canvas'); c.width = s.width; c.height = s.height; const g = c.getContext('2d'); g.drawImage(s, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data, t = new T.Color(color).getRGB({}, T.SRGBColorSpace);
   for (let i = 0; i < a.length; i += 4) { const hi = Math.max(a[i], a[i + 1], a[i + 2]), k = (1 - T.MathUtils.smoothstep((hi - Math.min(a[i], a[i + 1], a[i + 2])) / (hi || 1), 0.04, 0.12)) * (1 - T.MathUtils.smoothstep(hi, 170, 215)); if (!k) continue; ['r', 'g', 'b'].forEach((n, j) => { a[i + j] *= 1 - k + (k * t[n]) / 0.58; }); }
-  g.putImageData(d, 0, 0); const out = new T.CanvasTexture(c); for (const k of ['flipY', 'wrapS', 'wrapT', 'colorSpace', 'channel', 'anisotropy']) out[k] = map[k]; return (map.userData.warm = out);
+  g.putImageData(d, 0, 0); const out = new T.CanvasTexture(c); for (const k of ['flipY', 'wrapS', 'wrapT', 'colorSpace', 'channel', 'anisotropy']) out[k] = map[k]; if (!warms.has(s)) warms.set(s, {}); warms.get(s)[key] = out; return out;
 }
 
 /** 한글 글자의 모음을 입 모양으로 바꾼다. 입술이 닿는 첫소리(ㅁㅂㅃㅍ)는 앞에 다문 입을 넣는다 */
@@ -134,16 +135,20 @@ const clears = new WeakMap(); function clear(map) {
   const t = new T.CanvasTexture(clears.get(s)); for (const k of ['flipY', 'wrapS', 'wrapT', 'colorSpace', 'channel', 'anisotropy']) t[k] = map[k]; return t;
 }
 
-const FILES = {};
+const PICTURES = {}, FILES = {};
+export const unzip = async (bytes) => { const b = new Uint8Array(bytes, 0, 2); return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bytes; };
 export class Actor {
+  /** 같은 샘플로 여러 명을 만들므로 파일은 한 번만 받는다. 압축해서 올린 파일이면 푼다 */
+  static fetch(url, onBytes) {
+    return (FILES[url] ||= (async () => {
+      const res = await fetch(url); if (!res.ok) throw new Error(`배우 파일을 읽지 못했습니다 (${res.status})`); const parts = []; let got = 0; const reader = res.body.getReader();
+      for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); } return unzip(await new Blob(parts).arrayBuffer());
+    })().catch((e) => { delete FILES[url]; throw e; }));
+  }
   /** ready는 얼굴을 손질하기 전에 얼굴형, 머리, 옷을 바꿀 기회다 */
   static async load(url, onBytes, look, ready) {
-    const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
-    // 같은 샘플로 여러 명을 만들므로 파일은 한 번만 받는다
-    const bytes = await (FILES[url] ||= (async () => {
-      const res = await fetch(url); if (!res.ok) throw new Error(`배우 파일을 읽지 못했습니다 (${res.status})`); const parts = []; let got = 0; const reader = res.body.getReader();
-      for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); } return new Blob(parts).arrayBuffer();
-    })().catch((e) => { delete FILES[url]; throw e; }));
+    const loader = new GLTFLoader(); loader.register((p) => { p.sourceCache = PICTURES[url] ||= {}; return new VRMLoaderPlugin(p); }); // 그림은 한 번만 풀어 여러 배우가 나눠 쓴다. 배우마다 풀면 한 명에 몇 초씩 걸린다
+    const bytes = await Actor.fetch(url, onBytes);
     const gltf = await loader.parseAsync(bytes, ''); await ready?.(gltf.userData.vrm); return new Actor(gltf.userData.vrm, look);
   }
 

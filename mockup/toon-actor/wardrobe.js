@@ -1,11 +1,13 @@
 // 배우 갈아입히기. 샘플 배우 둘(여자, 남자)의 뼈대와 표정을 그대로 쓰고, 얼굴형, 머리, 옷, 체형만 바꿔 다른 사람을 만든다.
 // 조각은 wardrobe.py가 만들어 wardrobe/ 에 넣은 것이다. 연기는 actor.js가 그대로 맡으므로 엑스트라도 주연과 똑같이 표정을 짓는다
 import * as T from 'three';
+import { unzip } from './actor.js';
 
 const HOME = new URL('wardrobe/', import.meta.url), S = T.MathUtils.smoothstep; let store = null; const pictures = {};
 const get = async (f) => { const r = await fetch(new URL(f, HOME)); if (!r.ok) throw new Error(`옷장을 열지 못했습니다 (${r.status})`); return r; };
-export const open = () => (store ||= Promise.all([get('parts.json').then((r) => r.json()), get('parts.bin').then((r) => r.arrayBuffer())]).then(([list, bytes]) => ({ ...list, bytes })).catch((e) => { store = null; throw e; }));
-const picture = (name) => (pictures[name] ||= get(`${name}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b)).catch((e) => { delete pictures[name]; throw e; }));
+export const open = () => (store ||= Promise.all([get('parts.json').then((r) => r.json()), get('parts.bin').then((r) => r.arrayBuffer()).then(unzip)]).then(([list, bytes]) => ({ ...list, bytes })).catch((e) => { store = null; throw e; }));
+export const PICTURES = ['skin', 'bob', 'crop', 'straight', 'strand', 'tee', 'cargo', 'shorts', 'sneakers', 'loafers', 'boots'];
+export const picture = (name) => (pictures[name] ||= get(`${name}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b)).catch((e) => { delete pictures[name]; throw e; }));
 const read = (box, Kind, at, n) => new Kind(box.bytes, at, n), metres = (box, at, n) => Float32Array.from(read(box, Int16Array, at, n * 3), (v) => v / 15000);
 const sheet = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true })); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; };
 const shade = (color, k) => { const c = new T.Color(color); return `#${(k < 1 ? c.multiplyScalar(k) : c.lerp(new T.Color('#fff'), (k - 1) * Math.min(1, 0.12 + c.r * 0.3 + c.g * 0.6 + c.b * 0.1))).getHexString()}`; };
@@ -217,10 +219,12 @@ function shape({ belly = 0, wide = 1 } = {}, high) {
   return (x, y, z) => { if (Math.abs(x) > 0.24 || y > neck) return [x, y, z]; const k = S(neck - y, 0, 0.16) * (0.35 + 0.65 * S(y, hip - 0.35, hip - 0.05)) * (1 - S(Math.abs(x), 0.15, 0.24)), b = belly * Math.exp(-(((y - waist - 0.03) / (y < waist + 0.03 ? 0.27 : 0.13)) ** 2)); return [x * (1 + (wide - 1) * k + b * 0.9), y, z * (1 + (wide - 1) * k) - Math.max(0, -z + 0.03) * b * 2.6 ]; };
 }
 
+/** 바탕 그림을 바로 읽을 수 있는 캔버스에 한 번만 옮겨 둔다 */
+const plains = new WeakMap(), plain = (im) => { if (!plains.has(im)) plains.set(im, sheet(im.width, im.height, (g) => { g.drawImage(im, 0, 0); g.getImageData(0, 0, 1, 1); }).image); return plains.get(im); };
 function paintFace(list, { hair, eye, years = 0, beard = 0, manly = 0 }) {
   const map = list[0].material[0]?.uniforms.map.value || [].concat(list[0].material)[0].uniforms.map.value, im = map.image, tint = (h) => new T.Color(h).getRGB({}, T.SRGBColorSpace);
   const next = sheet(im.width, im.height, (g) => {
-    g.drawImage(im, 0, 0); const W = im.width, zone = (x, y, w, h, f) => { const d = g.getImageData(x * W, y * W, w * W, h * W), a = d.data; for (let i = 0; i < a.length; i += 4) f(a, i, (i / 4) % d.width / W, Math.floor(i / 4 / d.width) / W); g.putImageData(d, x * W, y * W); };
+    g.drawImage(plain(im), 0, 0); const W = im.width, zone = (x, y, w, h, f) => { const d = g.getImageData(x * W, y * W, w * W, h * W), a = d.data; for (let i = 0; i < a.length; i += 4) f(a, i, (i / 4) % d.width / W, Math.floor(i / 4 / d.width) / W); g.putImageData(d, x * W, y * W); };
     if (hair?.color) { const c = tint(hair.color); zone(0, 0, 0.5, 0.31, (a, i) => { const l = (a[i] + a[i + 1] + a[i + 2]) / 3, k = 1 - S(l, 95, 150); if (k) ['r', 'g', 'b'].forEach((n, j) => { a[i + j] = a[i + j] * (1 - k) + c[n] * 255 * 0.72 * k; }); }); const b = tint(hair.brow || (new T.Color(hair.color).r > 0.25 && years > 0.5 ? '#857b74' : shade(hair.color, 0.75))); zone(0.5, 0.15, 0.5, 0.09, (a, i) => ['r', 'g', 'b'].forEach((n, j) => { a[i + j] = a[i + j] * 0.25 + b[n] * 255 * 0.75; })); }
     if (manly) { // 남자 눈매. 눈꼬리로 뻗은 속눈썹과 분홍 눈두덩을 지우고 눈썹을 굵게 한다
       zone(0.54, 0.625, 0.42, 0.075, (a, i, u, v) => { const x = Math.abs(u + 0.54 - 0.75), y = v + 0.625, wing = S(x, 0.186 - 0.02 * manly, 0.192 - 0.012 * manly), low = S(y, 0.6795, 0.683) * manly, fold = (1 - S(y, 0.652, 0.655)) * manly * 0.7; a[i + 3] *= 1 - Math.max(wing * Math.min(1, manly * 1.5), low, fold); });
@@ -228,9 +232,10 @@ function paintFace(list, { hair, eye, years = 0, beard = 0, manly = 0 }) {
     }
     const bold = Math.max(manly, years > 0.5 ? 0.55 : 0); if (bold) { const t = Math.round(0.0045 * bold * W), brow = document.createElement('canvas'); brow.width = 0.5 * W; brow.height = 0.09 * W; brow.getContext('2d').drawImage(g.canvas, 0.5 * W, 0.15 * W, 0.5 * W, 0.09 * W, 0, 0, 0.5 * W, 0.09 * W); for (let k = -t; k <= t; k += 2) g.drawImage(brow, 0.5 * W, 0.15 * W + k); }
     // 나이. 0이면 없고 1이면 노인이다. 이마, 눈가, 팔자 주름과 눈 밑 그늘을 옅게 그린다
-    const both = (blur, color, w, pts) => { for (const s of [1, -1]) { g.save(); g.filter = `blur(${blur * W / 2048}px)`; g.strokeStyle = color; g.lineWidth = w * W / 2048; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? 0 : g.moveTo((0.25 + x * s) * W, y * W))); g.quadraticCurveTo((0.25 + pts[1][0] * s) * W, pts[1][1] * W, (0.25 + pts[2][0] * s) * W, pts[2][1] * W); g.stroke(); g.restore(); } };
+    const near = (xs, ys, m) => { const x = Math.min(...xs) - m, y = Math.min(...ys) - m; g.beginPath(); g.rect(Math.floor(x * W), Math.floor(y * W), Math.ceil((Math.max(...xs) + m - x) * W) + 1, Math.ceil((Math.max(...ys) + m - y) * W) + 1); g.clip(); }; // 번지는 붓은 그림 전체를 다시 칠하므로 닿는 자리만 잘라 놓고 쓴다
+    const both = (blur, color, w, pts) => { for (const s of [1, -1]) { g.save(); near(pts.map(([x]) => 0.25 + x * s), pts.map(([, y]) => y), (blur * 3 + w) / 2048); g.filter = `blur(${blur * W / 2048}px)`; g.strokeStyle = color; g.lineWidth = w * W / 2048; g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? 0 : g.moveTo((0.25 + x * s) * W, y * W))); g.quadraticCurveTo((0.25 + pts[1][0] * s) * W, pts[1][1] * W, (0.25 + pts[2][0] * s) * W, pts[2][1] * W); g.stroke(); g.restore(); } };
     if (years) { const c = (a) => `rgba(146,84,66,${a * years})`; both(3, c(0.42), 5, [[0.024, 0.341], [0.043, 0.352], [0.055, 0.380]]); both(3, c(0.5), 5, [[0.046, 0.301], [0.075, 0.314], [0.1, 0.302]]); both(8, c(0.2), 15, [[0.05, 0.31], [0.075, 0.325], [0.1, 0.312]]); for (const y of [0.262, 0.277, 0.291]) both(1.8, c(0.5), 3.5, [[0.123, y + (y - 0.277) * 0.2], [0.133, y], [0.145, y + (y - 0.277) * 0.9]]); if (years > 0.5) for (const y of [0.168, 0.188]) both(2.2, c(0.42), 4, [[0, y], [0.045, y - 0.006], [0.085, y + 0.004]]); both(4, c(0.36), 7, [[0.036, 0.402], [0.043, 0.415], [0.04, 0.425]]); }
-    if (beard) { g.save(); g.filter = `blur(${34 * W / 2048}px)`; g.fillStyle = `rgba(70,64,72,${beard * 0.3})`; g.beginPath(); g.ellipse(0.25 * W, 0.424 * W, 0.075 * W, 0.024 * W, 0, 0, 7); g.fill(); g.restore(); }
+    if (beard) { g.save(); near([0.175, 0.325], [0.4, 0.448], 0.055); g.filter = `blur(${34 * W / 2048}px)`; g.fillStyle = `rgba(70,64,72,${beard * 0.3})`; g.beginPath(); g.ellipse(0.25 * W, 0.424 * W, 0.075 * W, 0.024 * W, 0, 0, 7); g.fill(); g.restore(); }
     if (eye) { const c = tint(eye); zone(0, 0.78, 0.5, 0.18, (a, i) => { const l = (a[i] * 0.3 + a[i + 1] * 0.55 + a[i + 2] * 0.15) / 120; ['r', 'g', 'b'].forEach((n, j) => { a[i + j] = Math.min(255, c[n] * 255 * l * 0.85 + a[i + j] * 0.15); }); }); }
   });
   for (const k of ['wrapS', 'wrapT', 'channel']) next[k] = map[k]; for (const m of list) for (const q of [].concat(m.material)) if (q.uniforms?.map) for (const k of ['map', 'shadeMultiplyTexture']) if (q.uniforms[k]?.value) q.uniforms[k].value = next;

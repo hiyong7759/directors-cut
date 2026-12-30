@@ -1,6 +1,6 @@
 // 배우를 세트에 세운다. 자리 이동과 손에 든 물건, 상대를 보는 것은 여기서, 자세와 얼굴 연기는 배우(toon-actor)가 맡는다
 import * as T from 'three';
-import { CAST, load } from 'toon-actor/cast.js';
+import { CAST, load, fetchAll } from 'toon-actor/cast.js';
 import { Kit } from './kit.js';
 import { PROPS } from './props.js';
 import { extraCrowd } from './more.js';
@@ -13,6 +13,7 @@ const HAND = {
   keep: ['hips', [-0.1, 0.2, 0.23], [0.8, 0.1, 0.55], [0.5, 0, -0.85], [-0.8, -1, -0.3]], talk: ['chest', [-0.2, -0.1, 0.3], [-0.1, 0.25, 1], [0.55, 0.8, 0.1], [-0.8, -1, -0.2], true], clerk: ['hips', [-0.13, 0.13, 0.26], [0.6, -0.05, 0.8], [0.1, -1, 0], [-1, -0.5, -0.4], true], lap: ['hips', [-0.07, 0.13, 0.24], [0.6, -0.1, 0.8], [0.1, -1, 0], [-1, -0.6, -0.5], true],
 };
 const GRIPS = { phone: 'phone', letter: 'flat', papers: 'flat', book: 'flat', photo: 'flat', money: 'flat', bankbook: 'flat', bouquet: 'stem', coffee: 'cup', papercup: 'cup', beer: 'cup', soju: 'cup', wine: 'cup', bag: 'bag', riceball: 'small', tissue: 'flat' }, FLAT = ['flat', 'phone'];
+fetchAll();
 export const ROSTER = CAST.map((c) => ({ ...c, sex: c.sex === 'f' ? '여' : '남' }));
 /** 장소마다 뒤에 서 있을 법한 사람 */
 const CROWD = { classroom: ['schoolgirl', 'schoolboy'], library: ['schoolgirl', 'guest', 'passerby'], office: ['office', 'clerk', 'boss'], police: ['police', 'detective', 'heavy'], hospital: ['nurse', 'doctor'], cafe: ['barista', 'passerby', 'guest', 'clerk'], store: ['guest', 'courier', 'schoolgirl'], tent: ['auntie', 'office', 'boss'], bar: ['guest', 'heavy', 'passerby'], restaurant: ['auntie', 'boss', 'mother'], funeral: ['mother', 'boss', 'office'], park: ['grandpa', 'child', 'passerby'], alley: ['courier', 'grandma'], street: ['passerby', 'office', 'courier', 'mother'], busstop: ['schoolboy', 'passerby', 'clerk'], station: ['courier', 'passerby', 'office'], beach: ['guest', 'passerby'], ...extraCrowd }, ROLE = { 주인: ['auntie'], 점원: ['barista'], 간호사: ['nurse'] };
