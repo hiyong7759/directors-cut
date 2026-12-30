@@ -1,0 +1,3 @@
+# all.sh <root> <out> names...
+root=$1; out=$2; shift 2; one(){ timeout 700 node film.mjs $1 $3 $2/$3 --ai --fps 2 > log-$3.txt 2>&1; bash sheet.sh $2/$3; echo "$3 done $(grep 'ai asked' log-$3.txt | cut -c1-60)"; }; export -f one
+printf '%s\n' "$@" | xargs -P 3 -I{} bash -c "one $root $out {}"
