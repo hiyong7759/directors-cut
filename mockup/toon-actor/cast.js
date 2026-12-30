@@ -4,7 +4,7 @@
 import { Actor, LOOKS } from './actor.js';
 import { dress, trinkets } from './wardrobe.js';
 
-const suit = (color, more = {}) => ({ jacket: { color, trim: 'suit', inner: '#f2f0ea', ...more }, lapel: { color }, stand: { color: more.inner || '#f2f0ea' } }), shirt = (color, more = {}) => ({ shirt: { color, trim: ['shirt', 'pocket'], ...more }, collar: { color } });
+const suit = (color, more = {}) => ({ jacket: { color, trim: 'suit', inner: '#f2f0ea', ...more }, lapel: { color }, collar: { color: more.inner || '#f2f0ea' } }), shirt = (color, more = {}) => ({ shirt: { color, trim: ['shirt', 'pocket'], ...more }, collar: { color } });
 export const CAST = [
   { id: 'man', name: '주연 남자', sex: 'm', age: 25, roles: ['주연'], look: { base: 'm' } },
   { id: 'woman', name: '주연 여자', sex: 'f', age: 23, roles: ['주연'], look: { base: 'f' } },
@@ -13,7 +13,7 @@ export const CAST = [
   { id: 'nurse', name: '정은채', sex: 'f', age: 31, roles: ['간호사', '의료진'], look: { base: 'f', tall: 1.03, face: { f: 0.9, m: 0.35, b: -0.25 }, eye: '#4a3a34', hair: { kind: 'bun', bangs: 'fringe', color: '#241c1e' }, wear: { shirt: { color: '#8fb8b4', trim: 'scrub', short: 1 }, slacks: { color: '#8fb8b4' }, sneakers: { color: '#f4f4f2' } } } },
   { id: 'schoolgirl', name: '최서아', sex: 'f', age: 17, roles: ['학생', '딸', '친구'], look: { base: 'f', tall: 0.97, face: { t: 1.15, f: -0.15 }, eye: '#5a3a28', hair: { kind: 'straight', color: '#2c2020' }, wear: { ...suit('#4a4f6a', { tie: '#8c3440' }), mini: { color: '#6a6f86', weave: 'check', accent: '#39405a', pleat: 1 }, loafers: { color: '#2a1c18' } } } },
   { id: 'detective', name: '강지수', sex: 'f', age: 36, roles: ['형사', '기자', '변호사'], look: { base: 'f', tall: 1.07, face: { m: 0.75, f: 0.45, t: -0.2 }, years: 0.18, eye: '#3f3a3a', hair: { kind: 'crop', color: '#33241f' }, wear: { ...suit('#b99c74', { inner: '#2f3036', buttons: 1 }), tail: { color: '#b99c74' }, slacks: { color: '#2f3036' }, loafers: { color: '#1f1816' } } } },
-  { id: 'mother', name: '윤정아', sex: 'f', age: 47, roles: ['어머니', '사장', '교수'], look: { base: 'f', tall: 1.03, face: { f: 1.1, m: 0.3, t: -0.4 }, years: 0.42, eye: '#4a3428', hair: { kind: 'bob', color: '#4a2e26' }, build: { wide: 1.04 }, wear: { knit: { color: '#a8606a', trim: 'cardigan', button: '#e8d9b0' }, slacks: { color: '#4a4650' }, loafers: { color: '#2e2024' } } } },
+  { id: 'mother', name: '윤정아', sex: 'f', age: 47, roles: ['어머니', '사장', '교수'], look: { base: 'f', tall: 1.03, face: { f: 0.75, m: 0.65, t: -0.4 }, touch: { eye: 0.84, chin: 0.0095 }, years: 0.6, eye: '#4a3428', hair: { kind: 'bun', color: '#4b3a35' }, build: { belly: 0.07, wide: 1.08 }, wear: { knit: { color: '#a8606a', trim: 'cardigan', button: '#e8d9b0' }, slacks: { color: '#4a4650' }, loafers: { color: '#2e2024' } } } },
   { id: 'auntie', name: '박말순', sex: 'f', age: 58, roles: ['시장 상인', '이웃', '식당 주인'], look: { base: 'f', tall: 1.0, face: { t: 1.2, f: 0.2, b: -0.4 }, years: 0.75, eye: '#3a2a22', hair: { kind: 'perm', color: '#3a2824' }, build: { belly: 0.16, wide: 1.12 }, wear: { shirt: { color: '#7a4f86', weave: 'flower', accent: '#e0889a' }, collar: { color: '#7a4f86' }, slacks: { color: '#4a4452' }, waist: { color: '#c65a4a' }, sneakers: { color: '#b9b2c4' } } } },
   { id: 'grandma', name: '이순임', sex: 'f', age: 76, roles: ['할머니', '동네 어른'], look: { base: 'f', tall: 0.95, face: { f: 0.9, t: 0.7, b: -0.6 }, years: 1, eye: '#4a3c34', hair: { kind: 'bun', color: '#b9b4b0' }, build: { belly: 0.08, wide: 1.05 }, wear: { knit: { color: '#7e8a6a', trim: 'cardigan', inner: '#e6dccb', weave: 'knit' }, long: { color: '#5a4e4a' }, loafers: { color: '#4a3a38' } } } },
   { id: 'office', name: '김도윤', sex: 'm', age: 32, roles: ['회사원', '신입 사원', '남편'], look: { base: 'm', face: { m: 0.55, f: 0.45 }, eye: '#4a3a30', hair: { kind: 'crop', color: '#2e2522' }, wear: { ...suit('#434b5e', { tie: '#4a6a8c' }), slacks: { color: '#434b5e', crease: 1 }, loafers: { color: '#2a1c18' } } } },
@@ -28,11 +28,23 @@ export const CAST = [
   { id: 'guest', name: '노은우', sex: 'm', age: 24, roles: ['행인', '손님', '친구'], look: { base: 'm', tall: 0.99, face: { t: 0.5, m: 0.25, b: 0.25 }, eye: '#5a4a3a', glasses: '#8a6a45', hair: { kind: 'crop', color: '#6b4a36' }, wear: { knit: { color: '#7f9a86', trim: 'hood' }, cargo: { color: '#8a7a60' }, sneakers: { color: '#ddd' } } } },
   { id: 'child', name: '한봄', sex: 'f', age: 8, roles: ['아이', '딸', '동생'], look: { base: 'f', tall: 0.77, head: 1.17, face: { t: 1.35, b: 0.2, f: -0.55 }, eye: '#4a3022', hair: { kind: 'bob', color: '#3a2620' }, wear: { tee: { color: '#f2d060' }, shorts: { color: '#4a6a9a' }, sneakers: { color: '#e06a5a' } } } },
 ];
+/** 갈아입는 옷. load(id, null, { outfit: '우주복' })로 배우에게 입힌다. words는 대본의 장소나 직업에서 옷을 고를 때 쓰는 낱말이다 */
+export const OUTFITS = {
+  우주복: { words: /우주(선|인|정거장|비행)|조종실.*우주|선장.*우주/, wear: { jacket: { color: '#e4e6e8', trim: ['space'], cuff: '#d9702f' }, turtle: { color: '#aab1ba' }, slacks: { color: '#e4e6e8', belt: '#6b727d' }, boots: { color: '#7d848f' } } },
+  '편의점 조끼': { words: /편의점|마트|슈퍼/, wear: { jacket: { color: '#2f7d5b', trim: ['vest'], inner: '#eeece4', cuff: '#dedbd0' }, collar: { color: '#eeece4' }, slacks: { color: '#3b3e48' }, sneakers: { color: '#e8e4dc' } } },
+  '형사 점퍼': { words: /형사|강력|수사/, wear: { jacket: { color: '#3b4238', trim: ['zip', 'card'], cuff: '#2a2e28' }, turtle: { color: '#23252a' }, slacks: { color: '#2f3036' }, sneakers: { color: '#4a4a50' } } },
+  '작업 조끼': { words: /공사|건설|현장 ?소장|인부|작업반/, wear: { jacket: { color: '#e08a2c', trim: ['vest'], inner: '#5b6470', cuff: '#4a525d', bright: '#f4f0c8', tag: 0 }, turtle: { color: '#5b6470' }, cargo: { color: '#4a4c54' }, boots: { color: '#6a5038' } } },
+  환자복: { words: /환자|입원/, wear: { shirt: { color: '#e6eef2', weave: 'stripe', accent: '#b9d0dc', trim: ['shirt'] }, collar: { color: '#e6eef2' }, slacks: { color: '#e6eef2', weave: 'stripe', accent: '#b9d0dc' }, sneakers: { color: '#f2f2f0' } } },
+  요리사복: { words: /요리사|셰프|주방장/, wear: { shirt: { color: '#f6f5f0', trim: ['shirt'] }, collar: { color: '#f6f5f0' }, slacks: { color: '#33343a' }, waist: { color: '#f0eee6' }, loafers: { color: '#1f1c1c' } } },
+};
+/** 직업과 장소를 적은 글에서 맞는 옷 이름을 찾는다. 없으면 null이고, 그때는 배우의 원래 옷을 입힌다 */
+export const outfitFor = (text = '') => Object.keys(OUTFITS).find((k) => OUTFITS[k].words.test(text)) || null;
+
 const BASE = { f: 'woman', m: 'man' }, here = (f) => new URL(`actors/${f}.glb`, import.meta.url).href;
 
 /** 배우 한 명을 부른다. light면 멀리 서는 엑스트라용으로 가볍게 만든다 */
-export async function load(id, onBytes, { light = false } = {}) {
-  const who = CAST.find((c) => c.id === id); if (!who) throw new Error(`명단에 없는 배우입니다: ${id}`); const { look } = who, face = { ...LOOKS[BASE[look.base]], ...look.touch };
+export async function load(id, onBytes, { light = false, outfit = null } = {}) {
+  const who = CAST.find((c) => c.id === id); if (!who) throw new Error(`명단에 없는 배우입니다: ${id}`); const look = OUTFITS[outfit] ? { ...who.look, wear: OUTFITS[outfit].wear } : who.look, face = { ...LOOKS[BASE[look.base]], ...look.touch };
   if (look.wear && look.base === 'm') face.bulky = look.wear.jacket || look.wear.knit ? 1 : 0, face.coat = 0.15; if (look.hair) face.back = null;
   const actor = await Actor.load(here(BASE[look.base]), onBytes, face, look.wear && ((vrm) => dress(vrm, look, look.base)));
   trinkets(actor, look); if (look.head) actor.vrm.humanoid.getRawBoneNode('head').scale.setScalar(look.head); actor.root.scale.setScalar(look.tall || 1); actor.who = who; actor.tempo = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 97; if (light) actor.lighten(); return actor;
