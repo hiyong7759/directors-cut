@@ -136,13 +136,12 @@ const clears = new WeakMap(); function clear(map) {
 }
 
 const PICTURES = {}, FILES = {};
-export const unzip = async (bytes) => { const b = new Uint8Array(bytes, 0, 2); return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bytes; };
 export class Actor {
-  /** 같은 샘플로 여러 명을 만들므로 파일은 한 번만 받는다. 압축해서 올린 파일이면 푼다 */
+  /** 같은 샘플로 여러 명을 만들므로 파일은 한 번만 받는다. */
   static fetch(url, onBytes) {
     return (FILES[url] ||= (async () => {
       const res = await fetch(url); if (!res.ok) throw new Error(`배우 파일을 읽지 못했습니다 (${res.status})`); const parts = []; let got = 0; const reader = res.body.getReader();
-      for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); } return unzip(await new Blob(parts).arrayBuffer());
+      for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onBytes?.(got); } return new Blob(parts).arrayBuffer();
     })().catch((e) => { delete FILES[url]; throw e; }));
   }
   /** ready는 얼굴을 손질하기 전에 얼굴형, 머리, 옷을 바꿀 기회다 */

@@ -1,11 +1,10 @@
 // 배우 갈아입히기. 샘플 배우 둘(여자, 남자)의 뼈대와 표정을 그대로 쓰고, 얼굴형, 머리, 옷, 체형만 바꿔 다른 사람을 만든다.
 // 조각은 wardrobe.py가 만들어 wardrobe/ 에 넣은 것이다. 연기는 actor.js가 그대로 맡으므로 엑스트라도 주연과 똑같이 표정을 짓는다
 import * as T from 'three';
-import { unzip } from './actor.js';
 
 const HOME = new URL('wardrobe/', import.meta.url), S = T.MathUtils.smoothstep; let store = null; const pictures = {};
 const get = async (f) => { const r = await fetch(new URL(f, HOME)); if (!r.ok) throw new Error(`옷장을 열지 못했습니다 (${r.status})`); return r; };
-export const open = () => (store ||= Promise.all([get('parts.json').then((r) => r.json()), get('parts.bin').then((r) => r.arrayBuffer()).then(unzip)]).then(([list, bytes]) => ({ ...list, bytes })).catch((e) => { store = null; throw e; }));
+export const open = () => (store ||= Promise.all([get('parts.json').then((r) => r.json()), get('parts.bin').then((r) => r.arrayBuffer())]).then(([list, bytes]) => ({ ...list, bytes })).catch((e) => { store = null; throw e; }));
 export const PICTURES = ['skin', 'bob', 'crop', 'straight', 'strand', 'tee', 'cargo', 'shorts', 'sneakers', 'loafers', 'boots'];
 export const picture = (name) => (pictures[name] ||= get(`${name}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b)).catch((e) => { delete pictures[name]; throw e; }));
 const read = (box, Kind, at, n) => new Kind(box.bytes, at, n), metres = (box, at, n) => Float32Array.from(read(box, Int16Array, at, n * 3), (v) => v / 15000);
