@@ -6,6 +6,7 @@ import { FAR, NEAR } from './kit.js';
 import { Body, ROSTER, crowdFor } from './bodies.js';
 import { HEAR } from './acting.js';
 import { improvise } from 'toon-actor/perform.js';
+import { outfitFor } from 'toon-actor/cast.js';
 import * as shots from './shots.js';
 import { lateOnes, atHand, FOOD } from './script.js';
 import './more.js';
@@ -21,6 +22,12 @@ export function speech(line, tone) {
 /** 뒤에 서 있을 사람 수. 밤의 외딴 곳에는 아무도 없다 */
 const alone = (p) => (p.time === 'night' && ['warehouse', 'alley', 'corridor', 'classroom', 'rooftop', 'mountain', 'bridge', 'office', 'library'].includes(p.place) ? 0 : 3);
 const UPHELD = new Set(['bouquet', 'cake', 'gift', 'coffee', 'beer', 'wine', 'soju', 'candle', 'icecream', 'papercup', 'guitar']); // 받은 뒤에도 가슴 앞에 들고 있는 것
+/** 대본에 적힌 직업과 장소에 맞는 옷. 이름 앞에 붙은 직업("형사 강지수")도 본다 */
+function wearing(plan, name, id) {
+  const actor = ROSTER.find((r) => r.id === id), last = name.length > 1 ? name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null, near = last ? [...plan.text.matchAll(new RegExp(`[^\\n:：.!?]{0,8}${last}`, 'g'))].map((m) => m[0]).filter((t) => new RegExp(`(형사|요리사|셰프|인부|환자|비행사|수사관|소장)[ ,]?[가-힣]?${last}$`).test(t)).join(' ') : '', role = `${name} ${near}`;
+  if (plan.place === 'cockpit' || /우주선|우주 정거장/.test(plan.head)) return outfitFor('우주선'); if (plan.place === 'store') return /알바|점원|직원|점장/.test(name) ? outfitFor('편의점') : null; if (plan.place === 'hospital' && (plan.spots?.[0] === name || /환자/.test(name)) && !/의사|간호/.test(name)) return outfitFor('환자');
+  const got = outfitFor(role); return got && actor?.roles.some((r) => r.length > 1 && role.includes(r)) ? null : got;
+}
 /** 같은 대사는 늘 같은 값이 나오는 주사위 */
 const roll = (text, n = 0) => { let s = 2166136261 ^ n; for (const c of text) s = Math.imul(s ^ c.charCodeAt(0), 16777619) >>> 0; return ((s ^ (s >>> 13)) >>> 0) % 1000 / 1000; };
 const SOFT = ['hold', 'cry', 'low', 'truly', 'swallow'], RESTS = { cut: [0, 0.12], quick: [0.14, 0.32], normal: [0.3, 0.6], think: [0.75, 1.2], long: [1.3, 2.3] };
@@ -43,8 +50,8 @@ export class Film {
     const same = this.dressed === JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow', plan.set, plan.season, held(plan)]);
     this.plan = plan; this.cast = cast; if (!same || !this.stage) { say('세트를 짓는 중'); await new Promise((r) => setTimeout(r, 30)); this.stage?.dispose(); const def = dress(plan.custom ? compose(plan.custom) : PLACES[plan.place], plan.set); this.stage = buildPlace(this.world, def, { props: plan.props, held: held(plan), used: KEYS.slice(0, plan.people.length), weather: plan.weather, season: seasonOf(plan, def) }); this.def = def; this.dressed = JSON.stringify([plan.place, plan.custom, plan.props, plan.people, plan.weather === 'snow', plan.set, plan.season, held(plan)]); }
     this.relight(); for (const b of [...Object.values(this.bodies), ...this.crowd]) this.world.remove(b.group); this.bodies = {}; this.crowd = [];
-    const want = [...plan.people.map((name) => ({ name, id: cast[name] })), ...crowdFor(plan.place, this.stage.extras.slice(0, plan.crowd ?? alone(plan)), Object.values(cast)).map((w) => ({ name: '', ...w }))], used = new Set(); let done = 0;
-    for (const w of want) { const kind = `${w.id}${w.mark ? '~' : ''}`, key = [0, 1, 2, 3].map((n) => `${kind}/${n}`).find((k) => !used.has(k)); used.add(key); say(`배우를 부르는 중 ${++done}/${want.length}`); if (!this.pool.has(key)) { await new Promise((r) => setTimeout(r)); this.pool.set(key, await Body.make(w.name, ROSTER.find((r) => r.id === w.id), (n) => say(`배우를 부르는 중 ${done}/${want.length}, ${Math.round(n / 1048576)}MB`), !!w.mark)); } const b = this.pool.get(key); b.name = w.name; w.mark ? this.crowd.push(Object.assign(b, { mark: w.mark })) : (this.bodies[w.name] = b); this.world.add(b.group); }
+    const want = [...plan.people.map((name) => ({ name, id: cast[name], outfit: wearing(plan, name, cast[name]) })), ...crowdFor(plan.place, this.stage.extras.slice(0, plan.crowd ?? alone(plan)), Object.values(cast)).map((w) => ({ name: '', ...w }))], used = new Set(); let done = 0;
+    for (const w of want) { const kind = `${w.id}${w.mark ? '~' : ''}${w.outfit || ''}`, key = [0, 1, 2, 3].map((n) => `${kind}/${n}`).find((k) => !used.has(k)); used.add(key); say(`배우를 부르는 중 ${++done}/${want.length}`); if (!this.pool.has(key)) { await new Promise((r) => setTimeout(r)); this.pool.set(key, await Body.make(w.name, ROSTER.find((r) => r.id === w.id), (n) => say(`배우를 부르는 중 ${done}/${want.length}, ${Math.round(n / 1048576)}MB`), !!w.mark, w.outfit)); } const b = this.pool.get(key); b.name = w.name; w.mark ? this.crowd.push(Object.assign(b, { mark: w.mark })) : (this.bodies[w.name] = b); this.world.add(b.group); }
     this.compile(); this.seek(0);
   }
   relight() { const { time, weather, lamps, mood, golden } = this.plan; this.stage.light({ time, weather, lamps, mood, golden }); this.dirty = true; }
@@ -68,9 +75,9 @@ export class Film {
       if (k === 'sitdown') { if (m[3] === 'stand') return 0; const was = this.apart[a.who] || up.has(a.who); this.apart[a.who] = null; at(when + 0.1, () => this.sit(b, 0.9)); return was ? seen(k, a.who, when, when + 1.3) : 0; }
       // 앉아 있던 사람은 일어나서 돌아선다. 상대에게는 등을, 카메라에는 얼굴을 보인다
       if (k === 'turn') { const seat = m[3] === 'sit' && !this.apart[a.who], w = seat ? 0.85 : 0; this.apart[a.who] = 'turned'; if (seat) at(when, () => this.rise(b)); at(when + w, () => { b.spin(this.facing(a.who, true), 0.95); b.away = true; }); return seen(k, a.who, when, when + w + 1.1); }
-      if (k === 'phone') { at(when, () => { b.carry('phone', { c: '#e4e9ec' }); b.talking = true; b.take('phone', 0.6); }); calls[a.who] = this.making; return seen(k, a.who, when, when + 0.9); }
+      if (k === 'phone') { at(when, () => { b.talking = true; b.carry('phone', { c: '#e4e9ec' }); b.take('call', 0.6); }); calls[a.who] = this.making; return seen(k, a.who, when, when + 0.9); }
       if (k === 'give' && prop && this.bodies[other]) return this.hand(a.who, other, prop, when, at, seen, back);
-      if (k === 'give' || k === 'hold') { const id = prop; if (!id) return k === 'hold' ? 0.2 : (at(when, () => b.take('give', 0.6)), at(when + dur + 1.4, () => this.settle(b)), 0.5); at(when, () => { b.carry(id); this.onSound?.('take'); b.take(['letter', 'papers', 'book', 'photo'].includes(id) ? 'open' : 'hold', 0.6); }); return seen(k, a.who, when, when + 1.25, { prop: id }); }
+      if (k === 'give' || k === 'hold') { const id = prop; if (!id) return k === 'hold' ? 0.2 : (at(when, () => b.take('offer', 0.6)), at(when + dur + 1.4, () => this.settle(b)), 0.5); at(when, () => { b.carry(id); this.onSound?.('take'); b.take(['letter', 'papers', 'book', 'photo'].includes(id) ? 'open' : 'hold', 0.6); }); return seen(k, a.who, when, when + 1.25, { prop: id }); }
       if (k === 'drop') { const had = prop && PROPS[prop]?.hand; at(when + (had ? 0.9 : 0.2), () => this.onSound?.('put')); if (had) at(when, () => { if (b.item !== prop) { b.carry(prop); b.take('hold', 0.3); } }); at(when + (had ? 0.9 : 0), () => { b.carry(null); this.settle(b); }); return had ? seen(k, a.who, when, when + 1.2, { prop }) : 0.6; }
       if (k === 'down') { at(when, () => b.cue({ face: { browSad: 0.6, eyeSad: 0.5, lipPress: 0.4 }, body: { pitch: 18, lookY: 14, blink: 0.4 }, quick: 0.7 })); return seen(k, a.who, when, when + 1.1); } return k === 'pause' ? 1.5 : 0;
     };
@@ -97,11 +104,11 @@ export class Film {
     at(t, () => { b.meet = o.meet = meet(); b.take('pass', 0.6); }); at(t + 0.4, () => o.take('pass', 0.6)); at(t + 1.15, () => { if (!o.group.visible) return; const from = b.hand?.getWorldPosition(V()); o.carry(id, { from }); b.carry(this.raining(b), { open: true }); this.onSound?.('take'); }); at(t + 1.55, () => { this.settle(b); o.take(read ? 'open' : UPHELD.has(id) ? 'keep' : 'hold', 0.6); }); at(t + 6, () => { if (o.item === id && o.pose !== 'pass') this.settle(o); });
     return seen('give', who, t - (far ? 0.6 : 0.3), t + 1.9, { to, prop: id }) + w - (far ? 0.6 : 0.3);
   }
-  hangUp(n) { const b = this.bodies[n]; b.talking = false; this.settle(b); }
+  hangUp(n) { const b = this.bodies[n]; b.talking = false; b.grasp(); this.settle(b); }
   /** 일어선 사람이 보는 쪽. turned면 상대를 등지고 카메라 쪽으로 돌아선다 */
   facing(n, turned = false) { const [x, , ry] = this.upright(n), o = this.plan.people.find((p) => p !== n), side = o ? Math.sign(this.mark(n)[0] - this.mark(o)[0]) || 1 : x < 0 ? -1 : 1; return turned ? side * 0.62 : ry; }
   /** 대사 하나의 연기 시간표. AI가 고른 연기가 있으면 그것을, 없으면 말투와 목소리로 짠다 */
-  score(i) { const b = this.plan.beats[i], voice = this.voices[i], key = [b.line, b.tone, i]; let c = this.scores.get(b.id); if (!c || c.voice !== voice || c.choice !== b.choice || c.key !== key.join()) this.scores.set(b.id, (c = { voice, choice: b.choice, key: key.join(), ...improvise({ line: b.line, tone: b.tone, voice, seated: this.bodies[b.who].seated }, b.choice || null) })); return c; }
+  score(i) { const b = this.plan.beats[i], voice = this.voices[i], key = [b.line, b.tone, b.note, i]; let c = this.scores.get(b.id); if (!c || c.voice !== voice || c.choice !== b.choice || c.key !== key.join()) this.scores.set(b.id, (c = { voice, choice: b.choice, key: key.join(), ...improvise({ line: b.line, tone: b.tone, note: b.note, voice, seated: this.bodies[b.who].seated }, b.choice || null) })); return c; }
   /** 말하는 사람과 듣는 사람에게 연기를 맡긴다. zero는 목소리가 나오는 때 */
   speak(i, zero, to, first) {
     const b = this.plan.beats[i], s = this.score(i), wait = zero - this.t; this.now ||= {}; const give = (n, part, other, voice) => { const m = this.bodies[n]; if (!m?.group.visible) return; this.now[n] = { part, other, voice, zero, i }; m.play(part, this.bodies[other], wait, voice); };
