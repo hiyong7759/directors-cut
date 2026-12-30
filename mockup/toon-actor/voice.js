@@ -95,10 +95,12 @@ function spans(x, rate, line) {
   const out = []; let i = 0; best.get(words.length).cut.forEach((j, r) => { const [a, b] = list[r]; if (j > i) { let t = a / 100; const each = (b - a) / 100 / n.slice(i, j).reduce((p, q) => p + q, 0); for (; i < j; i++) { const to = t + n[i] * each; out.push({ text: words[i], from: +t.toFixed(3), to: +to.toFixed(3) }); t = to; } } else if (out.length && a / 100 - out[out.length - 1].to < 0.25) out[out.length - 1].to = b / 100; }); return out;
 }
 function wav(x, rate) { const b = new ArrayBuffer(44 + x.length * 2), v = new DataView(b), s = (at, t) => [...t].forEach((ch, i) => v.setUint8(at + i, ch.charCodeAt(0))); s(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, x.length * 2, true); new Int16Array(b, 44).set(x); return b; }
+/** 꼭대기만 둥글게 눌러 담는다. 전체를 줄이면 외침이 다른 대사와 같은 크기가 된다 */
+const squash = (v) => { const a = Math.abs(v); return a < 0.55 ? v : Math.sign(v) * (0.55 + 0.37 * Math.tanh((a - 0.55) / 0.37)); };
 /** 앞뒤 빈 곳을 자르고 크기를 고르게 맞춘다 */
 function trim(x, rate, gain) {
   const hop = Math.floor(rate / 100), e = level(x, hop), top = Math.max(...e), a = Math.max(0, e.findIndex((v) => v > 0.04 * top) - 6) * hop, b = Math.min(x.length, (e.findLastIndex((v) => v > 0.04 * top) + 13) * hop), y = x.slice(a, b), k = Math.floor(rate * 0.02); for (let i = 0; i < k; i++) { y[i] *= i / k; y[y.length - 1 - i] *= i / k; }
-  let peak = 0, s = 0, n = 0; for (const v of y) peak = Math.max(peak, Math.abs(v)); for (const v of y) if (Math.abs(v) > 0.02 * peak) { s += v * v; n++; } const g = Math.min((0.085 * gain) / Math.sqrt(s / n), 0.89 / peak); return y.map((v) => v * g);
+  let peak = 0, s = 0, n = 0; for (const v of y) peak = Math.max(peak, Math.abs(v)); for (const v of y) if (Math.abs(v) > 0.02 * peak) { s += v * v; n++; } const g = (0.078 * gain) / Math.sqrt(s / n); return y.map((v) => squash(v * g));
 }
 
 const made = new Map(), stop = () => new DOMException('그만둠', 'AbortError');
@@ -109,7 +111,7 @@ export function split(line) {
   return list.map((t) => t.trim()).filter((t) => /[가-힣a-z0-9]/i.test(t)).map((text) => ({ text, gap: /(…|\.\.\.)["'”’]?$/.test(text) ? 0.42 : /,$/.test(text) ? 0.12 : 0.26 }));
 }
 /** 한 번 만든 문장은 브라우저에 남겨 두고 다시 만들지 않는다. 배우나 말투의 값을 고치면 TAKE를 올린다 */
-const TAKE = 4;
+const TAKE = 5;
 function block(who, text, tone, loudness, first, seed, { signal, soon }) {
   const key = [who, tone, loudness, first && (TONES[tone]?.lead || '') ? 1 : 0, seed, text].join('|'); let e = made.get(key);
   if (!e) { e = { need: 0 }; made.set(key, e); e.done = (async () => { const at = `take${TAKE}/${key}`, had = await kept('readonly', (s) => s.get(at)); if (had) return had; await prepare(); if (e.dead) throw stop(); const out = await make(who, text, tone, loudness, first, seed, e); kept('readwrite', (s) => s.put(out, at)); return out; })(); e.done.catch(() => { if (made.get(key) === e) made.delete(key); }); }
@@ -123,13 +125,13 @@ let singer = null; const tune = (...args) => (singer ||= worker('./prosody-worke
 async function make(who, text, tone, loudness, first, seed, e) {
   const v = VOICES[who], m = TONES[tone] || TONES.plain, words = ((first && m.lead) || '') + readable(text).replace(/[.!]+$/, (x) => (m.end && x.length < 3 ? m.end : x)), hash = [...`${who}${text}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + seed, high = v.size * (m.size || 1); // 모델에게 너무 느리게 시키면 낱말을 되풀이해서 바닥을 둔다
   const { sound, rate } = await new Promise((ok, no) => { e.job = { args: [words, { mix: v.mix, size: high, pace: Math.max(0.74 * high, v.pace * (m.pace || 1)) }, { seed: hash }], soon: e.soon, ok, no }; jobs.push(e.job); pump(); }), x = trim(sound, rate, (m.gain || 1) * loudness);
-  const said = spans(x, rate, text), push = stressed(said, level(x, rate / 30)), sung = await tune(x, rate, { tone, base: v.hz, words: said, stress: push, ask: /\?/.test(text), last: !/,$/.test(text), seed: (hash % 1000) + 1 }); let peak = 0; for (const a of sung.x) peak = Math.max(peak, Math.abs(a)); const k = Math.min(1, 0.92 / peak);
-  return { x: Int16Array.from(sung.x, (a) => a * k * 32767), rate, words: sung.words.map((w, i) => (i === push ? { ...w, push: 1 } : w)), level: level(sung.x, rate / 30) };
+  const said = spans(x, rate, text), push = stressed(said, level(x, rate / 30)), sung = await tune(x, rate, { tone, base: v.hz, words: said, stress: push, ask: /\?/.test(text), last: !/,$/.test(text), seed: (hash % 1000) + 1 }); for (let i = 0; i < sung.x.length; i++) sung.x[i] = squash(sung.x[i]);
+  return { x: Int16Array.from(sung.x, (a) => a * 32767), rate, words: sung.words.map((w, i) => (i === push ? { ...w, push: 1 } : w)), level: level(sung.x, rate / 30) };
 }
 /** 배우가 대사를 말한다. before는 대사 앞 지문이다. 같은 배우, 대사, 말투면 늘 같은 소리가 나온다. 그만두면 AbortError를 낸다 */
 export const voiceFor = (who, line, opt) => voiceParts(who, line, opt);
 export async function voiceParts(who, line, { tone = 'plain', before = '', seed = 0, signal, soon } = {}, onPart) {
-  if (signal?.aborted) throw stop(); const said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!VOICES[who] || !/[가-힣a-z0-9]/i.test(said)) return null; const loudness = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|를 지)|크게|고함|외치|외친/.test(before) ? 1.25 : 1;
+  if (signal?.aborted) throw stop(); const said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!VOICES[who] || !/[가-힣a-z0-9]/i.test(said)) return null; const loudness = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|쳐|를 지)|크게|고함|외치|외친|버럭|악을/.test(before) ? 1.75 : 1;
   try {
     const list = split(said), wait = list.map((p, i) => block(who, p.text, tone, loudness, i === 0, seed, { signal, soon })); wait.forEach((w) => w.catch(() => {})); const done = []; let from = 0; const quick = { angry: 0.45, happy: 0.6, lie: 0.7, alive: 0.6, hold: 1.3, low: 1.3, cry: 1.3 }[tone] || 1;
     for (let i = 0; i < list.length; i++) { const b = await wait[i], secs = b.x.length / b.rate, top = Math.max(...b.level), part = { audio: wav(b.x, b.rate), from: +from.toFixed(3), secs: +secs.toFixed(3), words: b.words, loud: b.level.map((e) => +(e / top).toFixed(2)), i, n: list.length }; done.push({ ...part, b }); onPart?.(part); from += secs + list[i].gap * quick; }
