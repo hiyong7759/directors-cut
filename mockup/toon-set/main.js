@@ -111,8 +111,10 @@ async function play(from = null) {
 /** 다음 장면으로 이어 간다. 영상을 만드는 중이면 세트를 짓는 동안 녹화를 멈춘다 */
 async function next() { sound?.stop(); rec?.pause(true); if (!(await open(S.n + 1, true))) return pause(); draw(); rec?.pause(false); play(0); }
 function pause() { S.playing = false; $('hold').hidden = true; $('play').textContent = '재생'; sound?.stop(); if (rec) rec.cancel(); }
-film.onSound = (kind, n) => { if (S.playing && (S.sound || rec)) sound?.effect(kind, n); };
-film.onLine = (i) => { const v = S.plan.beats[i].voice; if (v && S.playing && (S.sound || rec)) sound?.speak(v.sound, 0, film.push(i)); };
+film.onSound = (kind, n) => { if (S.playing && (S.sound || rec)) sound?.effect(kind, n, side(kind)); };
+/** 소리 나는 자리. 화면에서 왼쪽에 있는 사람의 소리는 왼쪽에서 들린다 */
+function side(kind) { const v = film.shown?.cam; if (!v) return 0; let p = null; if (['door', 'slide', 'chime'].includes(kind)) p = new T.Vector3(film.stage.enter[0], 1, film.stage.enter[1]); else if (kind === 'steps') p = Object.values(film.bodies).find((b) => b.path && b.group.visible)?.group.position; else if (typeof kind === 'number') p = film.bodies[S.plan.beats[kind].who]?.group.position; if (!p) return 0; const go = v.at.clone().sub(v.pos), to = p.clone().sub(v.pos), a = Math.atan2(go.x * to.z - go.z * to.x, go.x * to.x + go.z * to.z); return Math.max(-0.45, Math.min(0.45, a * 0.9)); }
+film.onLine = (i) => { const v = S.plan.beats[i].voice; if (v && S.playing && (S.sound || rec)) sound?.speak(v.sound, 0, film.push(i), side(i) * 0.6); };
 let big = [0, 0]; const fit = () => { const r = $('screen').getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2), w = Math.round(Math.min(1920, r.width * k) / 2) * 2; big = [w, Math.round(w / 1.85 / 2) * 2]; slow = 1; draw(true); };
 let slow = 1, spent = 0, count = 0;
 const titleShown = () => (S.titled && S.name && !S.n && (S.playing || rec) ? Math.max(0, Math.min(1, (film.t - 0.5) / 0.5, (2.5 - film.t) / 0.5)) : 0);
