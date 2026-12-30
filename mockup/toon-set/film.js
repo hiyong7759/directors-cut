@@ -200,7 +200,7 @@ export class Film {
   grow() { const { t, view, cuts } = this; this.compile(); this.next = this.events.findIndex((e) => e.t > t); if (this.next < 0) this.next = this.events.length; if (t > 0) { const past = cuts.filter((c) => c.at <= t); this.cuts = [...past, ...this.cuts.filter((c) => c.at > Math.max(t + 0.05, (past.at(-1)?.at ?? 0) + 0.5))]; } this.view = view; }
   /** 아직 준비되지 않은 대사가 시작되는 때. 거기서 기다린다 */
   get gate() { for (let i = 0; i < this.times.length; i++) { const { start, at: say } = this.times[i], move = i ? start : 0.4, speak = Math.max(move, say - 0.78); if (move >= this.t - 0.001 && this.blocked?.(i, 'move')) return { i, at: move }; if (speak >= this.t - 0.001 && this.blocked?.(i, 'speak')) return { i, at: speak }; } return null; }
-  step(dt) { if (this.t >= this.length) return false; const g = this.gate; this.held = null; while (dt > 0) { const d = Math.min(dt, 1 / 30); if (g && this.t + d > g.at) { this.held = g.i; this.breathe(d); } else this.advance(d); dt -= 1 / 30; } this.odd = !this.odd; for (const b of this.crowd) b.step(1 / 40); return true; }
+  step(dt) { if (this.t >= this.length) return false; const g = this.gate; this.held = null; while (dt > 0) { const d = Math.min(dt, 1 / 30); if (g && this.t + d > g.at) { this.held = g.i; this.breathe(d); } else this.advance(d); dt -= 1 / 30; } this.odd = !this.odd; for (const b of this.crowd) { b.live(1 / 40); b.step(1 / 40); } return true; }
   cutAt(t = this.t) { let i = 0; while (this.cuts[i + 1] && this.cuts[i + 1].at <= t + 0.001) i++; return i; }
   /** 지금 순간의 카메라 */
   camera(only = null) {
