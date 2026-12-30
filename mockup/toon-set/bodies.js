@@ -9,10 +9,10 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quate
 // 배우가 가진 자세에 없는 손 자리. 오른손 기준이고 왼손은 저절로 뒤집힌다
 const HAND = {
   umbrella: ['chest', [-0.2, 0.0, 0.17], [0.5, 0.35, 0.8], [1, 0.1, -0.3], [-0.6, -1, -0.3]],
-  pocket: ['hips', [-0.19, 0.03, 0.05], [0.25, -1, 0.15], [1, 0.1, -0.2], [-0.8, -0.3, -0.9]], up: ['chest', [-0.27, 0.3, 0.12], [-0.05, 1, 0.05], [0, -0.05, 1], [-1, -0.6, -0.1], true],
+  pocket: ['hips', [-0.19, 0.03, 0.05], [0.25, -1, 0.15], [1, 0.1, -0.2], [-0.8, -0.3, -0.9]], up: ['chest', [-0.33, 0.17, 0.13], [-0.05, 1, 0.05], [0, -0.05, 1], [-1, -0.6, -0.1], true],
   keep: ['hips', [-0.1, 0.2, 0.23], [0.8, 0.1, 0.55], [0.5, 0, -0.85], [-0.8, -1, -0.3]], talk: ['chest', [-0.2, -0.1, 0.3], [-0.1, 0.25, 1], [0.55, 0.8, 0.1], [-0.8, -1, -0.2], true], clerk: ['hips', [-0.13, 0.13, 0.26], [0.6, -0.05, 0.8], [0.1, -1, 0], [-1, -0.5, -0.4], true], lap: ['hips', [-0.07, 0.13, 0.24], [0.6, -0.1, 0.8], [0.1, -1, 0], [-1, -0.6, -0.5], true],
 };
-const GRIPS = { phone: 'phone', letter: 'flat', papers: 'flat', book: 'flat', photo: 'flat', money: 'flat', bankbook: 'flat', bouquet: 'stem', coffee: 'cup', papercup: 'cup', beer: 'cup', soju: 'cup', wine: 'cup', bag: 'bag' }, FLAT = ['flat', 'phone'];
+const GRIPS = { phone: 'phone', letter: 'flat', papers: 'flat', book: 'flat', photo: 'flat', money: 'flat', bankbook: 'flat', bouquet: 'stem', coffee: 'cup', papercup: 'cup', beer: 'cup', soju: 'cup', wine: 'cup', bag: 'bag', riceball: 'small' }, FLAT = ['flat', 'phone', 'small'];
 export const ROSTER = CAST.map((c) => ({ ...c, sex: c.sex === 'f' ? '여' : '남' }));
 /** 장소마다 뒤에 서 있을 법한 사람 */
 const CROWD = { classroom: ['schoolgirl', 'schoolboy'], library: ['schoolgirl', 'guest', 'passerby'], office: ['office', 'clerk', 'boss'], police: ['police', 'detective', 'heavy'], hospital: ['nurse', 'doctor'], cafe: ['barista', 'passerby', 'guest', 'clerk'], store: ['guest', 'courier', 'schoolgirl'], tent: ['auntie', 'office', 'boss'], bar: ['guest', 'heavy', 'passerby'], restaurant: ['auntie', 'boss', 'mother'], funeral: ['mother', 'boss', 'office'], park: ['grandpa', 'child', 'passerby'], alley: ['courier', 'grandma'], street: ['passerby', 'office', 'courier', 'mother'], busstop: ['schoolboy', 'passerby', 'clerk'], station: ['courier', 'passerby', 'office'], beach: ['guest', 'passerby'], ...extraCrowd }, ROLE = { 주인: ['auntie'], 점원: ['barista'], 간호사: ['nurse'] };
@@ -32,7 +32,7 @@ export class Body {
   spot(name) { if (name === 'pass') return this.toMeet(); const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
   /** 자세를 바꾼다. 바로 바꾸려면 secs를 0으로 준다 */
   take(pose, secs = 0.7) {
-    this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, pocket: 1, up: 1, clerk: 1, bed: 1 }[pose];
+    if (pose === 'hold' && GRIPS[this.item] === 'small') pose = 'small'; this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, pocket: 1, up: 1, clerk: 1, bed: 1 }[pose];
     if (this.walking) a.pose('walk', { pace: this.speed }); else if (!own) a.pose(pose, { ...base, sit: sit || pose === 'sit' || pose === 'table' }); else a.pose(sit ? (this.top && pose !== 'bed' ? 'table' : 'sit') : 'stand', { ...base, sit });
     if (own) { if (pose === 'clerk' || pose === 'up') b.right_ = b.left_ = this.spot(pose); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
     if (!b.toSit && b.sit > 0.01) b.drop = low; // 일어서는 동안에는 앉은 높이에서 서서히 올라온다. 바로 바꾸면 한순간에 솟아 머리카락이 튄다

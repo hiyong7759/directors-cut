@@ -6,7 +6,7 @@ import { FAR, NEAR } from './kit.js';
 import { Body, ROSTER, crowdFor } from './bodies.js';
 import { HEAR } from './acting.js';
 import { improvise } from 'toon-actor/perform.js';
-import { outfitFor } from 'toon-actor/cast.js';
+import { outfitFor, daily } from 'toon-actor/cast.js';
 import * as shots from './shots.js';
 import { lateOnes, atHand, FOOD } from './script.js';
 import './more.js';
@@ -26,7 +26,7 @@ const UPHELD = new Set(['riceball', 'bouquet', 'cake', 'gift', 'coffee', 'beer',
 function wearing(plan, name, id) {
   const actor = ROSTER.find((r) => r.id === id), last = name.length > 1 ? name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null, near = last ? [...plan.text.matchAll(new RegExp(`[^\\n:：.!?]{0,8}${last}`, 'g'))].map((m) => m[0]).filter((t) => new RegExp(`(형사|요리사|셰프|인부|환자|비행사|수사관|소장)[ ,]?[가-힣]?${last}$`).test(t)).join(' ') : '', role = `${name} ${near}`;
   if (plan.place === 'cockpit' || /우주선|우주 정거장/.test(plan.head)) return outfitFor('우주선'); if (plan.place === 'store') return /알바|점원|직원|점장/.test(name) ? outfitFor('편의점') : null; if (plan.place === 'hospital' && (plan.spots?.[0] === name || /환자/.test(name)) && !/의사|간호/.test(name)) return outfitFor('환자');
-  const got = outfitFor(role); return got && actor?.roles.some((r) => r.length > 1 && role.includes(r)) ? null : got;
+  const got = outfitFor(role); return got && actor?.roles.some((r) => r.length > 1 && role.includes(r)) ? null : got || daily(id, name, `${plan.head || ''} ${plan.text}`);
 }
 /** 같은 대사는 늘 같은 값이 나오는 주사위 */
 const roll = (text, n = 0) => { let s = 2166136261 ^ n; for (const c of text) s = Math.imul(s ^ c.charCodeAt(0), 16777619) >>> 0; return ((s ^ (s >>> 13)) >>> 0) % 1000 / 1000; };
@@ -87,7 +87,7 @@ export class Film {
       const before = b.acts.filter((a) => !a.during); for (const a of before) x += act(a, x, voice.secs); if (i && this.apart[b.who] === 'turned' && deeds.some((q) => q.kind === 'turn' && q.who === b.who && q.beat < i)) { this.apart[b.who] = 'up'; at(x, () => { this.bodies[b.who].away = false; this.bodies[b.who].spin(this.facing(b.who), 0.7); }); }
       const say = i || before.length ? Math.max(t + (i ? rest(prev, b, i, beats) : 0), x + (before.length ? 0.25 : 0)) : t, end = say + voice.secs; times.push({ start, at: say, end, words: voice.words }); this.voices.push(voice); for (const a of b.acts) if (a.during) act(a, say + 0.3, voice.secs);
       const fury = b.tone === 'angry' && this.mark(b.who)[3] === 'sit' && !this.apart[b.who] && !up.has(b.who) && (/소리|벌떡|버럭|고함/.test(b.note) || (/!/.test(b.line) && i > 2)); if (fury) { this.apart[b.who] = 'up'; at(say - 0.35, () => { if (this.bodies[b.who].seated) this.rise(this.bodies[b.who]); }); seen('fury', b.who, say - 0.35, say + 0.7); }
-      if (/손 ?들어|손 들고|꼼짝 마/.test(b.line) && people.length > 1) { const who = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)); at(say + Math.min(1.1, voice.secs * 0.6), () => { const o = this.bodies[who]; if (o.item && PROPS[o.item]?.hand) this.letGo(o, true); o.talking = false; o.yield = true; o.take('up', 0.55); }); }
+      if (/손 ?들어|손 들고|꼼짝 마/.test(b.line) && people.length > 1) { const who = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)); at(say + Math.min(1.1, voice.secs * 0.6), () => { const o = this.bodies[who]; if (o.item && PROPS[o.item]?.hand) this.letGo(o, true); o.talking = false; o.yield = true; if (o.actor.part) o.actor.part.hold = 'both'; o.take('up', 0.55); }); }
       // 통화는 상대가 전화를 두고 말할 때까지 이어지고, 끊은 전화는 손에 남는다
       if (b.who in calls && people.length > 1 && !(next && (next.who === b.who || /전화|끊|통화/.test(next.line)))) { delete calls[b.who]; at(end + 0.5, () => this.hangUp(b.who)); } for (const n in calls) if (n !== b.who && i > calls[n]) { delete calls[n]; at(say + voice.secs * 0.7, () => this.hangUp(n)); }
       const to = b.to || (prev && prev.who !== b.who ? prev.who : people.find((p) => p !== b.who)), lead = Math.max(say - 0.75, prev?.who === b.who ? this.times[i - 1].end + 0.05 : 0, i ? 0 : 0.3);
