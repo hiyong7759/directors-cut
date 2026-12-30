@@ -31,9 +31,10 @@ export class Body {
   spot(name) { if (name === 'pass') return this.toMeet(); const [from, at, finger, palm, pole, open] = HAND[name]; return { from: this.actor.bone(from), at: V(...at), finger: V(...finger), palm: V(...palm), pole: V(...pole), open }; }
   /** 자세를 바꾼다. 바로 바꾸려면 secs를 0으로 준다 */
   take(pose, secs = 0.7) {
-    this.pose = pose; const a = this.actor, b = a.body, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, clerk: 1, bed: 1 }[pose];
+    this.pose = pose; const a = this.actor, b = a.body, low = b.drop, sit = this.seated, base = { seat: this.seat, table: this.top }, own = { umbrella: 1, pass: 1, keep: 1, talk: 1, clerk: 1, bed: 1 }[pose];
     if (this.walking) a.pose('walk', { pace: this.speed }); else if (!own) a.pose(pose, { ...base, sit: sit || pose === 'sit' || pose === 'table' }); else a.pose(sit ? (this.top && pose !== 'bed' ? 'table' : 'sit') : 'stand', { ...base, sit });
     if (own) { if (pose === 'clerk') b.right_ = b.left_ = this.spot('clerk'); else if (pose === 'bed') b.right_ = b.left_ = this.spot('lap'); else b[this.left ? 'left_' : 'right_'] = this.spot(pose); }
+    if (!b.toSit && b.sit > 0.01) b.drop = low; // 일어서는 동안에는 앉은 높이에서 서서히 올라온다. 바로 바꾸면 한순간에 솟아 머리카락이 튄다
     if (!secs) { b.sit = b.toSit; b.walk = b.toWalk; for (const s of ['left', 'right']) { b[s] = b[`${s}_`] ? 1 : 0; if (b[`${s}_`]) b[`${s}Last`] = b[`${s}_`]; } }
   }
   put(x, z, ry) { this.group.position.set(x, 0, z); this.group.rotation.y = ry; this.path = null; this.walking = false; }

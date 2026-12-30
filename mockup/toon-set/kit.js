@@ -37,7 +37,7 @@ ink.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include
 export class Kit {
   constructor() { this.piles = new Map(); this.at = new T.Matrix4(); this.layer = FAR; this.solid = null; this.lamps = []; }
   /** 놓는 동안 차지한 자리를 잰다. 카메라가 가구에 가리는지 볼 때 쓴다 */
-  measure(build) { const was = this.solid, b = (this.solid = new T.Box3()); build(); this.solid = was; return b; }
+  measure(build) { const was = this.solid, b = (this.solid = new T.Box3()); b.parts = []; build(); this.solid = was; return b; }
   lamp(x, y, z) { this.lamps.push(new T.Vector3(x, y, z).applyMatrix4(this.at)); }
   /** 이 안에서 놓는 것은 모두 (x,y,z)에서 ry만큼 돌린 자리가 기준이 된다 */
   group(x, y, z, ry, build) { const was = this.at.clone(); this.at.multiply(new T.Matrix4().makeRotationY(ry).setPosition(x, y, z)); build(); this.at.copy(was); }
@@ -51,7 +51,7 @@ export class Kit {
       g.setAttribute('color', new T.BufferAttribute(a, 3));
     }
     g.applyMatrix4(this.at.clone().multiply(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(...s))));
-    if (this.solid && look !== under) { g.computeBoundingBox(); this.solid.union(g.boundingBox); }
+    if (this.solid && look !== under) { g.computeBoundingBox(); this.solid.union(g.boundingBox); this.solid.parts.push(g.boundingBox.clone()); }
     this.pile(color ? plain : look, g, cast);
     if (line && color) { const o = g.clone(), c = new T.Color(look).multiplyScalar(0.2).lerp(new T.Color('#2c1712'), 0.5), a = o.attributes.color; for (let i = 0; i < n; i++) a.setXYZ(i, c.r, c.g, c.b); this.pile(ink, o, false); }
   }
