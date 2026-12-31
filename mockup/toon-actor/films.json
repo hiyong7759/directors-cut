@@ -1,0 +1,79 @@
+{
+ "cast": {
+  "man": [
+   "man-truly",
+   "man-doubt",
+   "man-lie"
+  ],
+  "woman": [
+   "woman-truly",
+   "woman-doubt",
+   "woman-lie"
+  ]
+ },
+ "lines": [
+  {
+   "id": "dinner-1",
+   "who": "woman",
+   "line": "왔어? 오늘은 일찍 왔네.",
+   "how": "warm but slightly surprised, hiding sadness under a light everyday tone, soft",
+   "gain": 1
+  },
+  {
+   "id": "dinner-2",
+   "who": "man",
+   "line": "우와, 갈비찜이야? 무슨 날이야?",
+   "how": "delighted and excited, smelling dinner, playful boyish curiosity",
+   "gain": 1.05
+  },
+  {
+   "id": "dinner-3",
+   "who": "woman",
+   "line": "그냥. 당신 좋아하잖아.",
+   "how": "gentle and affectionate, a little wistful, quiet fond smile",
+   "gain": 1
+  },
+  {
+   "id": "dinner-4",
+   "who": "man",
+   "line": "아, 회사야. 별일 아니야.",
+   "how": "caught off guard, flustered, too quick and too casual, awkward little laugh",
+   "gain": 1
+  },
+  {
+   "id": "dinner-5",
+   "who": "woman",
+   "line": "받아. 급한 일이면 어떡해.",
+   "how": "calm but pointed, quietly suspicious, slightly cold underneath",
+   "gain": 1
+  },
+  {
+   "id": "dinner-6",
+   "who": "man",
+   "line": "아니야. 밥 먹자, 식겠다.",
+   "how": "hurried, changing the subject, forced cheerfulness, slightly nervous",
+   "gain": 1
+  },
+  {
+   "id": "dinner-7",
+   "who": "woman",
+   "line": "그래. 많이 먹어. 이런 날, 이제 별로 없을 테니까.",
+   "how": "forcing a smile while the heart is breaking, voice light at first then wavering, bittersweet",
+   "gain": 0.9
+  },
+  {
+   "id": "dinner-8",
+   "who": "man",
+   "line": "…무슨 말이야?",
+   "how": "suddenly serious, low, uneasy, confused and worried",
+   "gain": 0.75
+  },
+  {
+   "id": "dinner-9",
+   "who": "woman",
+   "line": "아니야. 그냥 해 본 말이야.",
+   "how": "tired, sad, giving up, a faint empty laugh, very soft",
+   "gain": 1
+  }
+ ]
+}
