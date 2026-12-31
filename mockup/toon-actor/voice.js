@@ -130,8 +130,20 @@ async function make(who, text, tone, loudness, first, seed, e) {
 }
 /** 배우가 대사를 말한다. before는 대사 앞 지문이다. 같은 배우, 대사, 말투면 늘 같은 소리가 나온다. 그만두면 AbortError를 낸다 */
 export const voiceFor = (who, line, opt) => voiceParts(who, line, opt);
+/** 맥에서 미리 녹음해 둔 대사(films.py). 배우와 대사가 똑같을 때만 쓴다. 대사를 고치면 이 화면 안에서 만든 목소리로 바뀐다 */
+let films; const shelfOf = () => (films ||= fetch(new URL('./voices/films.json', import.meta.url)).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+/** 이 대사가 미리 녹음되어 있는지. 모두 그렇다면 모델을 받지 않고도 목소리를 틀 수 있다 */
+export const recorded = async (who, line) => !!(await shelfOf())[`${who}|${line.trim()}`];
+async function fromFilm(who, line) {
+  const f = (await shelfOf())[`${who}|${line.trim()}`]; if (!f) return null; try { const r = await fetch(new URL(`./voices/films/${f.file}`, import.meta.url)); if (!r.ok) return null; const said = line.replace(/\([^)]*\)/g, ' ').trim(); return { audio: await r.arrayBuffer(), secs: f.secs, heard: 0, loud: f.loud, words: f.words || spread(said, f) }; } catch { return null; }
+}
+/** 녹음의 크기 변화로 말한 때를 찾아 낱말을 글자 수대로 나눈다 */
+function spread(line, { loud }) {
+  const words = line.split(/\s+/).filter((w) => /[가-힣a-z0-9]/i.test(w)), on = loud.map((v) => v > 0.1), all = words.reduce((a, w) => a + size(w), 0), talk = on.filter(Boolean).length, out = []; let k = 0, spent = 0, sum = 0;
+  for (const w of words) { while (k < on.length && !on[k]) k++; const from = k; sum += size(w); while (k < on.length && (spent < (talk * sum) / all || !on[k - 1])) { if (on[k]) spent++; k++; if (spent >= (talk * sum) / all) break; } out.push({ text: w, from: +(from / 30).toFixed(3), to: +(Math.max(k, from + 1) / 30).toFixed(3) }); } return out;
+}
 export async function voiceParts(who, line, { tone = 'plain', before = '', seed = 0, signal, soon } = {}, onPart) {
-  if (signal?.aborted) throw stop(); const said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!VOICES[who] || !/[가-힣a-z0-9]/i.test(said)) return null; const loudness = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|쳐|를 지)|크게|고함|외치|외친|버럭|악을/.test(before) ? 1.75 : 1;
+  if (signal?.aborted) throw stop(); if (!seed && (await shelfOf())[`${who}|${line.trim()}`]?.skip) return null; /* 녹음이 같은 사람으로 들리지 않은 대사. 다른 목소리로 때우지 않고 자막만 낸다 */ const film = seed ? null : await fromFilm(who, line); if (film) { onPart?.({ ...film, from: 0, i: 0, n: 1 }); return film; } const said = line.replace(/\([^)]*\)/g, ' ').trim(); if (!VOICES[who] || !/[가-힣a-z0-9]/i.test(said)) return null; const loudness = /속삭|작게|조용히|나직/.test(before) ? 0.55 : /소리(친|치|쳐|를 지)|크게|고함|외치|외친|버럭|악을/.test(before) ? 1.75 : 1;
   try {
     const list = split(said), wait = list.map((p, i) => block(who, p.text, tone, loudness, i === 0, seed, { signal, soon })); wait.forEach((w) => w.catch(() => {})); const done = []; let from = 0; const quick = { angry: 0.45, happy: 0.6, lie: 0.7, alive: 0.6, hold: 1.3, low: 1.3, cry: 1.3 }[tone] || 1;
     for (let i = 0; i < list.length; i++) { const b = await wait[i], secs = b.x.length / b.rate, top = Math.max(...b.level), part = { audio: wav(b.x, b.rate), from: +from.toFixed(3), secs: +secs.toFixed(3), words: b.words, loud: b.level.map((e) => +(e / top).toFixed(2)), i, n: list.length }; done.push({ ...part, b }); onPart?.(part); from += secs + list[i].gap * quick; }
