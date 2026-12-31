@@ -1,0 +1,52 @@
+// 억양. 모델이 읽은 소리의 높낮이, 길이, 세기를 말투에 맞게 고친다. 목소리의 색(누구 목소리인지)은 그대로 두고 음높이만 옮긴다
+// 모델은 어떤 말투로 시켜도 높낮이가 거의 같게 읽어서(말투 사이 차이가 1~2반음이고 배우마다 방향도 달랐다) 이 단계가 감정을 맡는다
+// 방법은 목소리의 떨림 한 번 한 번을 잘라 간격을 바꿔 다시 잇는 것이다(PSOLA). 값은 재고 받아쓰기로 확인하며 정한 게임 설정이다
+
+/** high 배우의 평소 높이에서 몇 반음, wide 높낮이 폭 배수, end 문장 끝소리가 바로 앞보다 몇 반음 높거나 낮은지, push 힘주는 낱말을 몇 반음 올릴지, loud 힘주는 낱말의 세기(dB), hold 끝소리를 끄는 배수, rest 쉼의 배수, shake 떨림(반음), fade 끝으로 갈수록 작아지는 정도(dB), air 숨 섞인 소리(0~1) */
+export const MELODY = {
+  plain: { end: -4.5 }, low: { high: -1.6, wide: 0.7, end: -5, push: 0.6, hold: 1.2, rest: 1.35, fade: 4, air: 0.15 }, bright: { high: 1.2, wide: 1.25, end: -1.5, push: 2, loud: 2.5 }, truly: { high: 0.3, wide: 0.9, end: -4.5, push: 1, loud: 1, hold: 1.18, rest: 1.15, air: 0.2 },
+  happy: { high: 3, wide: 1.5, end: 1.5, push: 3, loud: 2.5, hold: 1.12, rest: 0.8 }, mask: { high: 1.8, wide: 1.15, end: 0.5, push: 1.2, hold: 1.1, fade: 2 }, hold: { high: 1.6, wide: 0.6, end: -3.5, push: 0.8, hold: 1.25, rest: 1.5, shake: 0.35, fade: 5, air: 0.35 },
+  cry: { high: 2.6, wide: 1.1, end: -5, push: 2, loud: 2, hold: 1.35, rest: 1.5, shake: 0.75, fade: 4, air: 0.3 }, angry: { high: 2.8, wide: 1.45, end: -4.5, push: 3.2, loud: 4, hold: 1.0, rest: 0.7 }, swallow: { high: -2.4, wide: 0.45, end: -3, push: 0.5, loud: 2.5, hold: 1.1, rest: 1.25 },
+  alive: { high: 3.6, wide: 1.4, end: 0.5, push: 3, loud: 2, rest: 1.1, shake: 0.2, air: 0.25 }, lie: { high: 1.8, wide: 1.25, end: 0.5, push: 1.6, loud: 1, rest: 0.75 }, doubt: { high: -0.7, wide: 0.95, end: 2, push: 1.4, loud: 1.5, hold: 1.3, rest: 1.3 }, flutter: { high: 1, wide: 0.85, end: -1, push: 0.8, hold: 1.2, rest: 1.2, fade: 3, air: 0.4 },
+};
+const S = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), median = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+
+/** 10ms마다 음높이(Hz). 소리에 음높이가 없으면 0. base는 배우의 평소 높이 */
+export function pitch(x, rate, base = 180) {
+  const k = 4, r = rate / k, n = Math.floor(x.length / k), y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = (x[i * k] + x[i * k + 1] + x[i * k + 2] + x[i * k + 3]) / 4;
+  const hop = r / 100, lo = Math.floor(r / clamp(base * 2.3, 200, 620)), hi = Math.ceil(r / clamp(base * 0.5, 60, 200)), win = Math.round(hi * 1.6), out = [], frames = Math.floor(n / hop); let top = 0; for (const v of y) top = Math.max(top, Math.abs(v)); let path = null; const back = [];
+  for (let f = 0; f < frames; f++) {
+    const at = Math.round(f * hop - win / 2), get = (i) => y[at + i] || 0; let e0 = 0; for (let i = 0; i < win; i++) e0 += get(i) ** 2; const c = [{ hz: 0, cost: 0.5 }];
+    if (e0 / win > (top * 0.02) ** 2) { const v = []; let e1 = 0; for (let i = 0; i < win; i++) e1 += get(i + lo) ** 2; for (let L = lo; L <= hi; L++) { let s = 0; for (let i = 0; i < win; i += 2) s += get(i) * get(i + L); v.push((2 * s) / Math.sqrt(e0 * e1 + 1e-9)); e1 += get(win + L) ** 2 - get(L) ** 2; } const peak = []; for (let i = 1; i < v.length - 1; i++) if (v[i] > 0.4 && v[i] >= v[i - 1] && v[i] > v[i + 1]) { const d = (v[i - 1] - v[i + 1]) / (2 * (v[i - 1] - 2 * v[i] + v[i + 1]) || 1); peak.push({ hz: r / (lo + i + d), cost: 1 - v[i] + 0.06 * Math.abs(Math.log2(r / (lo + i) / base)) }); } c.push(...peak.sort((a, b) => a.cost - b.cost).slice(0, 5)); }
+    const next = c.map((q) => { if (!path) return { ...q, sum: q.cost, from: -1 }; let best = null; path.forEach((p, i) => { const s = p.sum + (p.hz && q.hz ? 0.9 * Math.abs(Math.log2(p.hz / q.hz)) : p.hz || q.hz ? 0.14 : 0); if (!best || s < best.s) best = { s, i }; }); return { ...q, sum: best.s + q.cost, from: best.i }; }); back.push(next); path = next;
+  }
+  if (!path) return []; let i = path.reduce((a, p, k2) => (p.sum < path[a].sum ? k2 : a), 0); for (let f = frames - 1; f >= 0; f--) { out[f] = back[f][i].hz; i = back[f][i].from; } return out;
+}
+/** 바로 앞 떨림과 모양이 가장 닮은 자리. 꼭대기만 보고 고르면 자리가 튀어 소리가 거칠어진다 */
+function alike(x, p, a, b, T) {
+  const w = Math.round(T * 0.6), score = (k, by) => { let s = 0, e = 1e-9, pk = 1e-9; for (let i = -w; i <= w; i += by) { const u = x[p + i] || 0, v = x[k + i] || 0; s += u * v; e += v * v; pk += u * u; } return s / Math.sqrt(e * pk) + 0.08 * ((x[k] || 0) / Math.sqrt(pk / ((2 * w) / by))) * 0.3; };
+  let best = a, top = -9; for (let k = a; k <= b; k += 3) { const v = score(k, 4); if (v > top) { top = v; best = k; } } let fine = best; top = -9; for (let k = Math.max(a, best - 3); k <= Math.min(b, best + 3); k++) { const v = score(k, 2); if (v > top) { top = v; fine = k; } } return fine;
+}
+/** 문장 하나의 억양을 고친다. words는 낱말의 시간표, stress는 힘주는 낱말의 차례. 바뀐 소리와 낱말 시간표를 돌려준다 */
+export function sing(x, rate, { tone = 'plain', base = 180, words = [], stress = -1, ask = false, last = true, seed = 1 } = {}) {
+  const m = MELODY[tone] || {}, f0 = pitch(x, rate, base), n = f0.length, on = f0.map((v) => v > 0), st = f0.map((v) => (v ? 12 * Math.log2(v / base) : 0)), voiced = st.filter((_, i) => on[i]); if (voiced.length < 12) return { x, words };
+  const mid = median(voiced), w = words[stress], endAt = on.lastIndexOf(true) + 1, e = []; for (let f = 0; f < n; f++) { let s = 0; const a = Math.floor((f * rate) / 100), b = Math.floor(((f + 1) * rate) / 100); for (let i = a; i < b; i++) s += x[i] * x[i]; e.push(Math.sqrt(s / (b - a))); } const top = [...e].sort((a, b) => a - b)[Math.floor(n * 0.95)];
+  // 배우의 평소 높이에 맞춘 다음 말투만큼 옮긴다. 모델은 문장마다 높이가 들쭉날쭉하다
+  const level = clamp((m.high || 0) - mid * 0.75, -6, 6), first = Math.max(0, endAt - 26), tailFrom = Math.max(0, endAt - 34), ends = voiced.length > 40 ? median(st.slice(endAt - 9, endAt).filter((_, i, a) => a[i])) - median(st.slice(Math.max(0, endAt - 60), endAt - 22).filter((v) => v)) : -4; let want = last || ask ? m.end ?? -4.5 : Math.max(-2.5, (m.end ?? -4.5) * 0.5); if (ask) want = Math.max(want, 2.5); const tail = clamp(want - ends, -4.5, 7) * 0.85;
+  const move = st.map((v, f) => { const t = f / 100, p = w ? S(t, w.from - 0.05, w.from + 0.08) * (1 - S(t, w.to - 0.06, w.to + 0.1)) : 0, near = clamp(v - mid, -9, 9); let to = level + near * ((m.wide || 1) - 1) * (near < 0 && f > tailFrom && (m.wide || 1) > 1 ? 0 : 1) + p * (m.push || 0) + tail * S(f, tailFrom, endAt - 4) + (m.shake || 0) * (Math.sin(t * 36.4 + seed) * 0.7 + Math.sin(t * 23.1 + seed * 2) * 0.5) * S(t, 0, 0.4);
+    if (ask) { const q = S(f, endAt - 24, endAt - 10); to += (level + mid + 1 + 4.5 * S(f, endAt - 22, endAt - 2) - v - to) * q * 0.75; } // 물음은 끝이 분명히 올라간다
+    const sum = (v || mid) + to; if (sum > 8) to -= (sum - 8) * 0.6; else if (sum < -9) to += (-9 - sum) * 0.6; return clamp(to, -9, 9); }); // 사람 목소리로 어색하게 높거나 낮은 곳은 눌러 준다
+  // 음높이가 없는 곳도 이웃을 따라 이어지게 하고, 갑자기 꺾이지 않게 고른다
+  for (let f = 1; f < n; f++) if (!on[f]) move[f] = move[f - 1]; const flat = move.map((_, f) => { let s = 0, c = 0; for (let k = -2; k <= 2; k++) if (move[f + k] !== undefined) { s += move[f + k]; c++; } return s / c; });
+  // 길이: 끝소리는 끌고, 힘주는 낱말은 조금 길게, 쉼은 말투만큼 늘이거나 줄인다
+  const quiet = e.map((v) => v < top * 0.045), slow = new Array(n).fill(1); for (let f = 0; f < n; ) { if (!quiet[f]) { f++; continue; } let g = f; while (g < n && quiet[g]) g++; if (g - f >= 7 && f > 3 && g < n - 3) for (let k = f + 1; k < g - 1; k++) slow[k] = m.rest || 1; f = g; }
+  for (let f = first; f < endAt; f++) if (on[f]) slow[f] *= 1 + ((m.hold || 1) - 1) * 1.5; if (w && (m.push || 0) > 1) for (let f = Math.floor(w.from * 100); f < Math.min(n, w.to * 100); f++) if (on[f]) slow[f] *= 1.1;
+  const out = [0]; for (let f = 0; f < n; f++) out.push(out[f] + slow[f]); const long = out[n], map = (t) => { const f = clamp(t * 100, 0, n), i = Math.min(n - 1, Math.floor(f)); return (out[i] + slow[i] * (f - i)) / 100; }; let at = 0; const unmap = (s) => { const v = s * 100; while (at < n - 1 && out[at + 1] <= v) at++; while (at > 0 && out[at] > v) at--; return (at + (v - out[at]) / slow[at]) / 100; };
+  // 떨림의 꼭대기마다 표시를 남긴다
+  const marks = [], P = (t) => { const f = clamp(Math.round(t * 100), 0, n - 1); return f0[f] || 0; }; for (let i = 0; i < x.length; ) { const hz = P(i / rate); if (!hz) { marks.push([i, Math.round(rate * 0.006), 0]); i += Math.round(rate * 0.006); continue; } const T = rate / hz, prev = marks[marks.length - 1]; let a, b; if (prev?.[2]) { a = Math.round(prev[0] + T * 0.8); b = Math.round(prev[0] + T * 1.2); } else { a = i; b = Math.round(i + T); } let best = a; if (prev?.[2]) best = alike(x, prev[0], a, Math.min(b, x.length - 1), T); else for (let k = a; k <= b && k < x.length; k++) if ((x[k] || 0) > (x[best] || 0)) best = k; if (best >= x.length) break; marks.push([best, T, 1]); i = Math.round(best + T * 0.8); }
+  const size = Math.ceil((long / 100) * rate), y = new Float32Array(size + 8), sum = new Float32Array(size + 8); let k = 0;
+  for (let s = 0; s < size; ) { const t = unmap(s / rate) * rate; while (k < marks.length - 1 && Math.abs(marks[k + 1][0] - t) <= Math.abs(marks[k][0] - t)) k++; while (k > 0 && Math.abs(marks[k - 1][0] - t) < Math.abs(marks[k][0] - t)) k--; const [c, T, v] = marks[k], up = v ? 2 ** (flat[clamp(Math.round((t / rate) * 100), 0, n - 1)] / 12) : 1, step = T / up, half = Math.round(v ? T * Math.min(1, 1.15 / Math.max(1, up) ** 0.3) : T); for (let i = -half; i <= half; i++) { const q = s + i; if (q < 0 || q >= size) continue; const g = 0.5 + 0.5 * Math.cos((Math.PI * i) / half); y[q] += (x[c + i] || 0) * g; sum[q] += g; } s += Math.max(8, Math.round(step)); }
+  let r = seed || 1; const hiss = () => { r = (r * 16807) % 2147483647; return r / 1073741823.5 - 1; }; let h1 = 0, h2 = 0; const gain = new Array(Math.ceil(size / rate * 100) + 1).fill(1), W = w && { from: map(w.from), to: map(w.to) }; for (let f = 0; f < gain.length; f++) { const t = f / 100; let db = 0; if (W) db += (m.loud || 0) * S(t, W.from - 0.05, W.from + 0.06) * (1 - S(t, W.to - 0.03, W.to + 0.12)); db -= (m.fade || 0) * S(t, (long / 100) * 0.35, long / 100); gain[f] = 10 ** (db / 20); }
+  let env = 0; for (let i = 0; i < size; i++) { const v = y[i] / Math.max(0.35, sum[i]), f = (i / rate) * 100, a = Math.floor(f), g = gain[a] + ((gain[a + 1] ?? gain[a]) - gain[a]) * (f - a); env += (Math.abs(v) - env) * 0.002; const z = hiss(); h1 += (z - h1) * 0.5; h2 += (h1 - h2) * 0.12; y[i] = (v + (h1 - h2) * env * (m.air || 0) * 0.55) * g; }
+  return { x: y.subarray(0, size), words: words.map((q) => ({ ...q, from: +map(q.from).toFixed(3), to: +map(q.to).toFixed(3) })), stress };
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>배우 명단</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js"}}</script>
+</head>
+<body>
+<main>
+  <section class="screen" aria-label="배우 화면">
+    <canvas id="view"></canvas>
+    <p id="subtitle" class="me" aria-live="polite"></p>
+    <p id="loading" role="status">배우를 부르는 중</p>
+  </section>
+  <section class="desk">
+    <h1 id="who"></h1>
+    <p id="about"></p>
+    <div class="row">
+      <div class="pick" id="shots" role="group" aria-label="카메라 거리"><button data-shot="close" aria-pressed="false">얼굴</button><button data-shot="bust" aria-pressed="false">가슴</button><button data-shot="full" aria-pressed="true">전신</button></div>
+    </div>
+    <h2>목소리</h2>
+    <div class="tags"><button id="hello">인사 듣기</button><button id="voice">직접 쓴 대사 말하게 하기 (처음 한 번 145MB 받기)</button></div>
+    <form id="write" hidden><input id="line" maxlength="120" aria-label="대사" placeholder="배우에게 시킬 대사" value="오늘 촬영, 느낌이 좋은데요?"><select id="tone" aria-label="말투"></select><button>말하기</button></form>
+    <p id="voicing" role="status"></p>
+    <h2>자세</h2>
+    <div class="tags" id="poses"></div>
+    <h2>연기</h2>
+    <div class="tags" id="acts"></div>
+    <h2>배우</h2>
+    <ul id="cast"></ul>
+  </section>
+</main>
+<script type="module" src="casting.js"></script>
+</body>
+</html>

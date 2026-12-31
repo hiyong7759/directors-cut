@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>대본으로 찍는 영화 한 컷</title>
+<meta name="claude:search" content="디렉터스 컷 촬영 시안. 대본을 쓰면 장소, 소품, 시간과 날씨, 카메라 앵글, 배우의 동작과 표정이 정해져 만화풍 3D 배우가 한 컷을 연기한다. 화면과 연기를 고치고 영상 파일로 저장한다.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js","toon-actor/":"../toon-actor/"}}</script>
+</head>
+<body>
+<main>
+  <section id="stage" aria-label="찍은 화면">
+    <div id="screen"><canvas id="view" aria-label="지금 화면. 멈춘 동안 끌면 카메라가 돕니다"></canvas><p id="sub" aria-live="off"></p><p id="hold" role="status" hidden>다음 대사를 준비하는 중</p><p id="card" aria-hidden="true"></p><p id="wait" role="status">배우를 부르는 중</p></div>
+    <div id="scenes" role="group" aria-label="장면" hidden></div>
+    <div id="bar"><button id="play" class="main">재생</button><span id="clock">0:00</span><h1 id="title"></h1><span id="work" role="status"></span><span id="money" title="작가, 조감독, 배우를 부를 때 드는 AI 비용을 어림한 값입니다"></span><button id="undo" disabled title="Ctrl+Z">되돌리기</button><button id="sound" aria-pressed="true">소리</button><button id="voice" aria-pressed="false" hidden>배우 목소리</button><button id="save">영상으로 저장</button></div>
+    <div id="lane" aria-label="컷 순서"><div id="cuts"></div><div id="lines"></div><i id="head"></i></div>
+    <p id="note" role="status"></p>
+  </section>
+  <aside>
+    <div id="tabs" role="tablist"><button role="tab" data-tab="script">대본</button><button role="tab" data-tab="place">장면</button><button role="tab" data-tab="camera">카메라</button><button role="tab" data-tab="cast">연기</button></div>
+    <div id="panel" role="tabpanel"></div>
+  </aside>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
