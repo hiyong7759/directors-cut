@@ -41,7 +41,7 @@ def take():
 def check():
     import torch
     from transformers import AutoFeatureExtractor, WavLMForXVector, WhisperForConditionalGeneration, WhisperProcessor
-    ear, whisper = WhisperProcessor.from_pretrained('openai/whisper-large-v3-turbo'), WhisperForConditionalGeneration.from_pretrained('openai/whisper-large-v3-turbo'); cut, who_is = AutoFeatureExtractor.from_pretrained('microsoft/wavlm-base-plus-sv'), WavLMForXVector.from_pretrained('microsoft/wavlm-base-plus-sv').eval()
+    ear, whisper = WhisperProcessor.from_pretrained('openai/whisper-large-v3-turbo'), WhisperForConditionalGeneration.from_pretrained('openai/whisper-large-v3-turbo', dtype=torch.float32); cut, who_is = AutoFeatureExtractor.from_pretrained('microsoft/wavlm-base-plus-sv'), WavLMForXVector.from_pretrained('microsoft/wavlm-base-plus-sv', dtype=torch.float32).eval()
     def voice(x):
         with torch.no_grad(): return torch.nn.functional.normalize(who_is(**cut(x, sampling_rate=16000, return_tensors='pt')).embeddings[0], dim=0)
     home, bar = {}, {}
