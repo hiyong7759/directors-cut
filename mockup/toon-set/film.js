@@ -209,7 +209,7 @@ export class Film {
     if (Number.isFinite(c.blur)) cam.blur = c.blur; cam.roll = (c.roll || 0) * Math.PI / 180;
     const b = this.bodies[c.who], much = { close: 1, eyes: 1, face: 1, low: 1, side: 1, high: 0.8, medium: 0.85, over: 0.8, two: 0.4, ...(this.def.in && this.plan.time === 'day' ? { hands: 0.75, act: 0.55, thing: 0.75 } : {}) }[c.type] || 0; if (this.view.lit !== much + (b ? 0 : 9)) { this.view.lit = much + (b ? 0 : 9); const face = b?.headAt(), to = this.bodies[c.to]?.headAt(); this.stage.aim(b && much ? { much, face, eye: v.pos, look: to ? to.sub(face) : new T.Vector3(Math.sin(b.group.rotation.y), 0, Math.cos(b.group.rotation.y)) } : null); } this.shown = { i, cam }; return cam;
   }
-  get caption() { const i = this.times.findIndex((x, n) => this.t >= x.at - 0.02 && this.t < Math.min(x.end + 0.35, Math.max(x.end - 0.1, (this.times[n + 1]?.at ?? 1e9) - 0.12), Math.max(x.end + 0.02, this.cuts.find((c) => c.at > x.end - 0.1 && c.who !== this.plan.beats[n].who)?.at ?? 1e9))); return i < 0 ? '' : this.plan.beats[i].line; }
+  get caption() { const i = this.times.findIndex((x, n) => this.t >= x.at - 0.02 && this.t < Math.min(x.end + 0.35, Math.max(x.end - 0.1, (this.times[n + 1]?.at ?? 1e9) - 0.12), Math.max(x.end + 0.02, this.cuts.find((c) => c.at > x.end - 0.1 && c.who !== this.plan.beats[n].who)?.at ?? 1e9))); return i < 0 ? '' : (this.numbered ? `${i + 1}. ` : '') + this.plan.beats[i].line; }
   /** 어둠에서 열리고 어둠으로 닫힌다 */
   get fade() { const i = this.cutAt(), c = this.cuts[i], n = this.cuts[i + 1]; return Math.min(1, this.t / 1.1, Math.max(0, (this.length - this.t) / 1.6), c.fx === 'black' && i ? (this.t - c.at) / 0.5 : 1, n?.fx === 'black' ? Math.max(0, n.at - this.t) / 0.5 : 1); }
   /** 앞 컷의 마지막 그림이 얼마나 남아 있는지 */
