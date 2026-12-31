@@ -61,7 +61,7 @@ def keep():
     done = json.loads((WORK / 'check.json').read_text()); OUT.mkdir(parents=True, exist_ok=True); info = {}
     for l in PLAN['lines']:
         good = [(c['like'], k) for k, c in done.items() if k.rsplit('-', 1)[0] == l['id'] and c['ok']]
-        if not good: print('못 고름', l['id'], l['line']); continue
+        if not good: print('못 고름', l['id'], l['line']); info[f"{l['who']}|{l['line']}"] = {'skip': True}; continue
         k = max(good)[1]; x, sr = sf.read(WORK / f'{k}.wav'); hop = sr // 100; e = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(x), hop)]); on = np.where(e > .03 * e.max())[0]; x = x[max(0, on[0] - 8) * hop:(on[-1] + 15) * hop].copy(); f = int(.02 * sr); x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
         x *= .078 * l['gain'] / np.sqrt((x[np.abs(x) > .02 * np.abs(x).max()] ** 2).mean()); x *= min(1, .92 / np.abs(x).max()); tmp = WORK / 'tmp.wav'; sf.write(tmp, x, sr); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-ar', '44100', '-b:a', '96k', OUT / f"{l['id']}.mp3"], check=True)
         hop = sr // 30; env = [float(np.sqrt((x[i:i + hop] ** 2).mean())) for i in range(0, len(x), hop)]; info[f"{l['who']}|{l['line']}"] = {'file': f"{l['id']}.mp3", 'secs': round(len(x) / sr, 2), 'loud': [round(v / max(env), 2) for v in env]}; print('고름', k, info[f"{l['who']}|{l['line']}"]['secs'])
